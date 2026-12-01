@@ -1,0 +1,14 @@
+{
+  "name": "PasteBox",
+  "id": "dev.local.pastebox",
+  "version": "1.0.0",
+  "build": 2,
+  "singleInstance": true,
+  "macos": { "activationPolicy": "accessory" },
+  "capabilities": {
+    "clipboard": true,
+    "application": true,
+    "windows": { "kinds": ["normal", "panel"], "levels": ["normal", "floating"] },
+    "process": { "execute": ["/usr/bin/osascript", "/usr/bin/open"] }
+  }
+}

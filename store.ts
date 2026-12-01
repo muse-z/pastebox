@@ -1,0 +1,206 @@
+import { Clipboard, Storage, batch, computed, signal } from "nsh";
+
+export type ClipKind = "text" | "link" | "color" | "code" | "file" | "image";
+
+export interface Clip {
+  id: string;
+  kind: ClipKind;
+  /** Text content; for files, newline-joined file: URLs; for images, the image url. */
+  text: string;
+  /** Image size, for images only. */
+  size?: { width: number; height: number };
+  createdAt: number;
+  /** Last time it was copied or pasted again. */
+  usedAt: number;
+  pinned: boolean;
+}
+
+const STORAGE_KEY = "pastebox.history.v1";
+const SETTINGS_KEY = "pastebox.settings.v1";
+export const MAX_ITEMS = 300;
+const MAX_TEXT = 100_000;
+
+export interface Settings {
+  paused: boolean;
+  /** Paste into the front app after choosing (needs Accessibility permission). */
+  autoPaste: boolean;
+}
+
+export const history = signal<Clip[]>([]);
+export const settings = signal<Settings>({ paused: false, autoPaste: true });
+
+/** What this app itself last wrote, so the monitor does not record it as new. */
+let lastSeen = "";
+
+export function classify(text: string): ClipKind {
+  const t = text.trim();
+  if (/^https?:\/\/\S+$/i.test(t)) return "link";
+  if (/^(#[0-9a-f]{3,8}|rgba?\([^)]*\)|hsla?\([^)]*\))$/i.test(t)) return "color";
+  const lines = t.split("\n");
+  const codeHints = /[{};]\s*$|^\s*(const|let|var|function|import|export|def|class|return|if|for|SELECT|func|fn|package)\b/m;
+  if (lines.length > 1 && codeHints.test(t)) return "code";
+  return "text";
+}
+
+function newId(): string {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+export async function load(): Promise<void> {
+  try {
+    const raw = await Storage.getItem(STORAGE_KEY);
+    if (raw) history.set(JSON.parse(raw) as Clip[]);
+    const s = await Storage.getItem(SETTINGS_KEY);
+    if (s) settings.set({ ...settings(), ...(JSON.parse(s) as Partial<Settings>) });
+  } catch (e) {
+    console.warn("PasteBox: could not load history", e);
+  }
+  const first = history().find((c) => c.kind !== "image");
+  // Seed with the current clipboard so starting the app does not record it again.
+  lastSeen = await Clipboard.readText().catch(() => first?.text ?? "");
+}
+
+let saveTimer: number | undefined;
+function save(): void {
+  if (saveTimer !== undefined) clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    saveTimer = undefined;
+    // Images live only in memory: their urls do not outlive the app.
+    const keep = history().filter((c) => c.kind !== "image");
+    let json = JSON.stringify(keep);
+    // Stay under Storage's 5 MB: drop the oldest unpinned items until it fits.
+    while (json.length > 4_500_000 && keep.length > 0) {
+      const i = keep.map((c) => c.pinned).lastIndexOf(false);
+      if (i < 0) break;
+      keep.splice(i, 1);
+      json = JSON.stringify(keep);
+    }
+    try {
+      await Storage.setItem(STORAGE_KEY, json);
+    } catch (e) {
+      console.warn("PasteBox: could not save history", e);
+    }
+  }, 300) as unknown as number;
+}
+
+export function saveSettings(patch: Partial<Settings>): void {
+  settings.set({ ...settings(), ...patch });
+  Storage.setItem(SETTINGS_KEY, JSON.stringify(settings())).catch(() => {});
+}
+
+/** Adds a clip to the top, or moves an identical one there. */
+export function add(kind: ClipKind, text: string, size?: Clip["size"]): void {
+  if (!text || (kind !== "image" && !text.trim())) return;
+  if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT);
+  const now = Date.now();
+  const list = history();
+  const existing = list.find((c) => c.text === text);
+  let next: Clip[];
+  if (existing) {
+    next = [{ ...existing, usedAt: now }, ...list.filter((c) => c !== existing)];
+  } else {
+    next = [{ id: newId(), kind, text, size, createdAt: now, usedAt: now, pinned: false }, ...list];
+  }
+  // Trim the oldest unpinned items beyond the limit.
+  while (next.length > MAX_ITEMS) {
+    const i = next.map((c) => c.pinned).lastIndexOf(false);
+    if (i < 0) break;
+    next.splice(i, 1);
+  }
+  history.set(next);
+  save();
+}
+
+export function remove(id: string): void {
+  history.set(history().filter((c) => c.id !== id));
+  save();
+}
+
+export function togglePin(id: string): void {
+  history.set(history().map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)));
+  save();
+}
+
+export function clearUnpinned(): void {
+  history.set(history().filter((c) => c.pinned));
+  save();
+}
+
+/** Puts a clip back on the system clipboard. */
+export async function copyToClipboard(clip: Clip): Promise<void> {
+  if (clip.kind === "image") {
+    await Clipboard.writeImage(clip.text);
+  } else if (clip.kind === "file") {
+    // Files are written back as their paths (text).
+    const paths = clip.text.split("\n").map((u) => decodeURIComponent(u.replace(/^file:\/\//, "")));
+    lastSeen = paths.join("\n");
+    await Clipboard.writeText(lastSeen);
+  } else {
+    lastSeen = clip.text;
+    await Clipboard.writeText(clip.text);
+  }
+  batch(() => add(clip.kind, clip.text, clip.size));
+}
+
+/** Polls the system clipboard (it has no change event) and records new content. */
+export function startMonitor(intervalMs = 500): () => void {
+  let busy = false;
+  // Reading an image is costly: while one stays on the clipboard, look at it again only every few seconds.
+  let imageCheckedAt = 0;
+  const timer = setInterval(async () => {
+    if (busy || settings().paused) return;
+    busy = true;
+    try {
+      const files = await Clipboard.readFiles();
+      if (files.length > 0) {
+        const text = files.join("\n");
+        if (text !== lastSeen) {
+          lastSeen = text;
+          add("file", text);
+        }
+        return;
+      }
+      if (await Clipboard.hasText()) {
+        const text = await Clipboard.readText();
+        if (text && text !== lastSeen) {
+          lastSeen = text;
+          add(classify(text), text);
+        }
+        return;
+      }
+      if (await Clipboard.hasImage()) {
+        const now = Date.now();
+        if (lastSeen.startsWith("image:") && now - imageCheckedAt < 3000) return;
+        imageCheckedAt = now;
+        const img = await Clipboard.readImage();
+        if (img) {
+          // Each read gives a new url for the same image: compare by its size.
+          const key = "image:" + img.size.width + "x" + img.size.height;
+          if (key !== lastSeen) {
+            lastSeen = key;
+            add("image", img.url, img.size);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("PasteBox: clipboard read failed", e);
+    } finally {
+      busy = false;
+    }
+  }, intervalMs);
+  return () => clearInterval(timer);
+}
+
+export const query = signal("");
+export const filter = signal<"all" | "pinned" | ClipKind>("all");
+
+export const visible = computed(() => {
+  const q = query().trim().toLowerCase();
+  const f = filter();
+  let list = history();
+  if (f === "pinned") list = list.filter((c) => c.pinned);
+  else if (f !== "all") list = list.filter((c) => c.kind === f);
+  if (q) list = list.filter((c) => c.kind !== "image" && c.text.toLowerCase().includes(q));
+  // Pinned first, then most recent.
+  return [...list.filter((c) => c.pinned), ...list.filter((c) => !c.pinned)];
+});

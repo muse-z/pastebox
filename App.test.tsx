@@ -1,0 +1,37 @@
+import { expect, open, test } from "nsh/test";
+import { classify } from "./store";
+
+test("classifies clipboard text", () => {
+  expect(classify("https://nsh.dev/zh-CN")).toBe("link");
+  expect(classify("#ff8800")).toBe("color");
+  expect(classify("const a = 1;\nconsole.log(a);")).toBe("code");
+  expect(classify("hello world")).toBe("text");
+});
+
+test("app starts without errors", async () => {
+  const app = await open("./App.tsx");
+  expect(app).toBeTruthy();
+});
+
+import { placeAtCursor } from "./place";
+
+const display = (x: number, w: number, primary: boolean) => ({
+  id: String(x), name: "", primary, scaleFactor: 2, cutouts: [],
+  bounds: { origin: { x, y: 0 }, size: { width: w, height: 1000 } },
+  visibleBounds: { origin: { x, y: 25 }, size: { width: w, height: 900 } },
+});
+const size = { width: 760, height: 480 };
+const screens = [display(0, 1600, true), display(1600, 1920, false)];
+
+test("panel opens just below-right of the cursor", () => {
+  expect(placeAtCursor({ x: 100, y: 100 }, size, screens)).toEqual({ x: 108, y: 108 });
+});
+
+test("panel flips left/up near the screen's edges", () => {
+  expect(placeAtCursor({ x: 1500, y: 800 }, size, screens)).toEqual({ x: 732, y: 312 });
+});
+
+test("panel stays on the display the cursor is on", () => {
+  const p = placeAtCursor({ x: 1610, y: 5 }, size, screens);
+  expect(p).toEqual({ x: 1618, y: 25 });
+});
