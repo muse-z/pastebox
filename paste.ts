@@ -4,7 +4,7 @@ import { run } from "process";
  * Sends ⌘V to the frontmost app through System Events.
  * macOS asks once for Accessibility permission (System Settings → Privacy & Security → Accessibility).
  */
-export async function pasteToFrontApp(): Promise<boolean> {
+export async function pasteToFrontApp(): Promise<"pasted" | "denied" | "failed"> {
   try {
     const out = await run(
       "/usr/bin/osascript",
@@ -13,12 +13,13 @@ export async function pasteToFrontApp(): Promise<boolean> {
     );
     if (out.code !== 0) {
       console.warn("PasteBox: auto paste failed:", out.stderr.trim());
-      return false;
+      // 1002: no Accessibility permission to send keystrokes.
+      return /\(1002\)|not allowed|不允许/.test(out.stderr) ? "denied" : "failed";
     }
-    return true;
+    return "pasted";
   } catch (e) {
     console.warn("PasteBox: auto paste failed", e);
-    return false;
+    return "failed";
   }
 }
 

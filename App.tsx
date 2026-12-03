@@ -53,6 +53,8 @@ const panelOrigin = signal<{ x: number; y: number } | null>(null);
 let panelRef: WindowRef | undefined;
 /** The app in front when the panel opened; it gets the focus back (and the paste) after a choice. */
 let previousApp: string | null = null;
+/** Whether this run already opened the Accessibility settings after a paste was refused. */
+let askedForAccessibility = false;
 /** The search field, focused each time the panel opens so the keyboard works at once. */
 let searchRef: InputRef | undefined;
 
@@ -109,7 +111,13 @@ async function choose(clip: Clip | undefined, paste = settings().autoPaste): Pro
   if (app) await activateApp(app);
   if (paste) {
     // Give the previous app a moment to take the focus back.
-    setTimeout(() => void pasteToFrontApp(), 180);
+    setTimeout(async () => {
+      // Without Accessibility permission the clip is only copied: show where to grant it, once per run.
+      if ((await pasteToFrontApp()) === "denied" && !askedForAccessibility) {
+        askedForAccessibility = true;
+        void openAccessibilitySettings();
+      }
+    }, 180);
   }
 }
 
