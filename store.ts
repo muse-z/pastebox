@@ -1,4 +1,4 @@
-import { Clipboard, Storage, batch, computed, signal } from "nsh";
+import { Clipboard, Storage, computed, signal } from "nsh";
 import { deleteImage, hashBytes, imageDataUrl, isImageFile, saveImage, saveImageFile } from "./images";
 
 export type ClipKind = "text" | "link" | "color" | "code" | "file" | "image";
@@ -34,6 +34,8 @@ export const settings = signal<Settings>({ paused: false, autoPaste: true });
 
 /** What this app itself last wrote, so the monitor does not record it as new. */
 let lastSeen = "";
+/** `lastSeen` after this app put an image on the clipboard. */
+const WROTE_IMAGE = "image:written";
 
 export function classify(text: string): ClipKind {
   const t = text.trim();
@@ -118,6 +120,13 @@ function dropImage(clip: Clip | undefined): void {
   if (clip?.kind === "image") deleteImage(clip.text).catch(() => {});
 }
 
+/** Marks a clip as just used without moving it. */
+function touch(id: string): void {
+  const now = Date.now();
+  history.set(history().map((c) => (c.id === id ? { ...c, usedAt: now } : c)));
+  save();
+}
+
 export function remove(id: string): void {
   dropImage(history().find((c) => c.id === id));
   history.set(history().filter((c) => c.id !== id));
@@ -138,7 +147,8 @@ export function clearUnpinned(): void {
 /** Puts a clip back on the system clipboard. */
 export async function copyToClipboard(clip: Clip): Promise<void> {
   if (clip.kind === "image") {
-    if (clip.hash) lastSeen = "image:" + clip.hash;
+    // The system may hand the image back re-encoded (other bytes): the monitor skips its next image read.
+    lastSeen = WROTE_IMAGE;
     await Clipboard.writeImage(await imageDataUrl(clip.text));
   } else if (clip.kind === "file") {
     // Files are written back as their paths (text).
@@ -149,7 +159,8 @@ export async function copyToClipboard(clip: Clip): Promise<void> {
     lastSeen = clip.text;
     await Clipboard.writeText(clip.text);
   }
-  batch(() => add(clip.kind, clip.text, clip.size, clip.hash));
+  // Choosing from the history keeps the clip where it is: only its last-used time changes.
+  touch(clip.id);
 }
 
 /** Polls the system clipboard (it has no change event) and records new content. */
@@ -200,7 +211,9 @@ export function startMonitor(intervalMs = 500): () => void {
           const bytes = new Uint8Array(await (await fetch(img.url)).arrayBuffer());
           const hash = hashBytes(bytes);
           const key = "image:" + hash;
-          if (key !== lastSeen) {
+          if (lastSeen === WROTE_IMAGE) {
+            lastSeen = key;
+          } else if (key !== lastSeen) {
             lastSeen = key;
             const saved = await saveImage(bytes, "png", hash);
             if (saved) add("image", saved.url, img.size, hash);

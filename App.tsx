@@ -1,9 +1,8 @@
 import { Image, List, Text, View, computed, effect, keymap, mount, signal, untracked } from "nsh";
-import type { InputRef, ListRef } from "nsh";
-import { Input } from "nsh/base";
+import type { ListRef } from "nsh";
 import { Application, GlobalShortcut, Menu, Tray, Window, displays } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
-import { activateApp, cursorAndFrontApp, openAccessibilitySettings, pasteToFrontApp } from "./paste";
+import { cursorAndFrontApp, openAccessibilitySettings, returnToApp } from "./paste";
 import { placeAtCursor } from "./place";
 import {
   type Clip,
@@ -13,7 +12,6 @@ import {
   filter,
   history,
   load,
-  query,
   remove,
   saveSettings,
   settings,
@@ -27,6 +25,19 @@ const HOTKEY = "mod+shift+v";
 const shown = signal(false);
 const selected = signal(0);
 const current = computed<Clip | undefined>(() => visible()[selected()]);
+/** The selected clip's id: the selection follows the clip when the list changes around it. */
+let selectedId: string | undefined;
+
+/** Selects the clip at `index` of the visible list. */
+function select(index: number): void {
+  selected.set(index);
+  selectedId = visible()[index]?.id;
+}
+
+/** Reopening the panel within this time goes back to the clip (and filter) selected when it closed. */
+const RESTORE_SELECTION_MS = 60_000;
+/** What was selected when the panel last closed. */
+let lastClose: { at: number; id: string | undefined; filter: ReturnType<typeof filter> } | null = null;
 
 const KIND_LABEL: Record<ClipKind, string> = {
   text: "文本",
@@ -52,20 +63,19 @@ const PANEL = { width: 760, height: 480 };
 const panelOrigin = signal<{ x: number; y: number } | null>(null);
 let panelRef: WindowRef | undefined;
 /** The app in front when the panel opened; it gets the focus back (and the paste) after a choice. */
-let previousApp: string | null = null;
+let previousApp: number | null = null;
 /** Whether this run already opened the Accessibility settings after a paste was refused. */
 let askedForAccessibility = false;
-/** The search field, focused each time the panel opens so the keyboard works at once. */
-let searchRef: InputRef | undefined;
 
 async function togglePanel(): Promise<void> {
   if (shown()) {
     dismiss();
     return;
   }
-  query.set("");
-  filter.set("all");
-  selected.set(0);
+  const restore = lastClose && Date.now() - lastClose.at < RESTORE_SELECTION_MS ? lastClose : null;
+  filter.set(restore ? restore.filter : "all");
+  const i = restore?.id ? visible().findIndex((c) => c.id === restore.id) : -1;
+  select(Math.max(0, i));
   const { cursor, frontApp } = await cursorAndFrontApp();
   previousApp = frontApp;
   panelOrigin.set(cursor ? placeAtCursor(cursor, PANEL, displays()) : null);
@@ -86,38 +96,33 @@ function dismiss(): void {
   const app = previousApp;
   previousApp = null;
   shown.set(false);
-  if (app) void activateApp(app);
+  if (app) void returnToApp(app, false);
 }
 
-/** Brings the panel to the front with the keyboard focus in its search field (arrows, Enter and typing work at once). */
+/** Brings the panel to the front with the keyboard focus, so arrows and Enter work at once. */
 function focusPanel(): void {
   // Once now, and again after the window has shown: a window made anew is not there yet.
   const run = () => {
     panelRef?.focus();
-    searchRef?.focus();
   };
   run();
   setTimeout(run, 60);
 }
 
-/** Copies the clip, hides the panel and, when enabled, pastes into the app that was in front. */
+/** Hides the panel, copies the clip and, when enabled, pastes it into the app that was in front. */
 async function choose(clip: Clip | undefined, paste = settings().autoPaste): Promise<void> {
   if (!clip) return;
-  await copyToClipboard(clip);
   const app = previousApp;
   previousApp = null;
+  // Hide first, so the panel goes away at once while the copy and the switch back happen.
   shown.set(false);
-  // The panel took the focus: hand it back to the app the user was in.
-  if (app) await activateApp(app);
-  if (paste) {
-    // Give the previous app a moment to take the focus back.
-    setTimeout(async () => {
-      // Without Accessibility permission the clip is only copied: show where to grant it, once per run.
-      if ((await pasteToFrontApp()) === "denied" && !askedForAccessibility) {
-        askedForAccessibility = true;
-        void openAccessibilitySettings();
-      }
-    }, 180);
+  await copyToClipboard(clip);
+  // The panel took the focus: hand it back to the app the user was in, and paste there.
+  const result = await returnToApp(app, paste);
+  // Without Accessibility permission the clip is only copied: show where to grant it, once per run.
+  if (result === "denied" && !askedForAccessibility) {
+    askedForAccessibility = true;
+    void openAccessibilitySettings();
   }
 }
 
@@ -153,10 +158,10 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
     <View
       onPress={() => {
         if (active()) void choose(props.item());
-        else selected.set(props.index());
+        else select(props.index());
       }}
       onContextMenu={(e) => {
-        selected.set(props.index());
+        select(props.index());
         void Menu.popup(
           [
             { label: "粘贴", onSelect: () => void choose(props.item(), true) },
@@ -261,16 +266,28 @@ function Panel() {
     const n = visible().length;
     if (n === 0) return;
     const next = Math.max(0, Math.min(n - 1, selected() + delta));
-    selected.set(next);
+    select(next);
     list?.scrollToIndex({ index: next, animated: false, viewPosition: 0.5 });
   };
 
-  // Keep the selection inside the list as the filter changes.
+  // Keep the selected clip selected as the list changes (a new clip, a filter); if it is gone, stay near its place.
   effect(() => {
-    visible();
-    query();
-    filter();
-    untracked(() => selected.set(0));
+    const list = visible();
+    untracked(() => {
+      const i = selectedId ? list.findIndex((c) => c.id === selectedId) : -1;
+      if (i >= 0) {
+        if (i !== selected()) selected.set(i);
+      } else {
+        select(Math.max(0, Math.min(selected(), list.length - 1)));
+      }
+    });
+  });
+
+  // Each time the panel opens, bring the selected clip into view.
+  effect(() => {
+    if (!shown()) return;
+    const i = untracked(selected);
+    setTimeout(() => list?.scrollToIndex({ index: i, animated: false, viewPosition: 0.5 }), 0);
   });
 
   keymap.bind(
@@ -298,19 +315,8 @@ function Panel() {
 
   return (
     <View class="flex-1 bg-background/80">
-      {/* Header: drag area, search and filters */}
-      <View class="px-3 pt-3 pb-2 gap-2" desktop={{ windowDrag: true }}>
-        <Input
-          ref={(r) => (searchRef = r)}
-          autoFocus
-          value={query()}
-          onChange={(e) => query.set(e.value)}
-          placeholder="搜索剪贴板历史…"
-          autoCorrect={false}
-          autoCapitalize="none"
-          submitBehavior="submit"
-          class="text-base"
-        />
+      {/* Header: drag area and filters, starting after the window controls (traffic lights) */}
+      <View class="pl-[76px] pr-3 pt-2.5 pb-2" desktop={{ windowDrag: true }}>
         <View class="flex-row gap-1.5">
           {FILTERS.map((f) => (
             <View
@@ -358,6 +364,14 @@ function Panel() {
 
 function App() {
   load().then(() => startMonitor());
+
+  // However the panel closes (a choice, Escape, a click elsewhere), note what was selected and when.
+  let wasShown = false;
+  effect(() => {
+    const open = shown();
+    if (wasShown && !open) lastClose = { at: Date.now(), id: selectedId, filter: untracked(filter) };
+    wasShown = open;
+  });
 
   GlobalShortcut.register(HOTKEY, togglePanel).then((ok) => {
     if (!ok) console.warn(`PasteBox: ${HOTKEY} is taken by another app`);
