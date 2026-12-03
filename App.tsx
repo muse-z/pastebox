@@ -1,9 +1,9 @@
 import { Image, List, Text, View, computed, effect, keymap, mount, signal, untracked } from "nsh";
-import type { ListRef } from "nsh";
+import type { InputRef, ListRef } from "nsh";
 import { Input } from "nsh/base";
 import { Application, GlobalShortcut, Menu, Tray, Window, displays } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
-import { cursorPosition, openAccessibilitySettings, pasteToFrontApp } from "./paste";
+import { activateApp, cursorAndFrontApp, openAccessibilitySettings, pasteToFrontApp } from "./paste";
 import { placeAtCursor } from "./place";
 import {
   type Clip,
@@ -51,21 +51,27 @@ const PANEL = { width: 760, height: 480 };
 /** Where the panel's top left corner goes when it opens (screen points, top-left origin). */
 const panelOrigin = signal<{ x: number; y: number } | null>(null);
 let panelRef: WindowRef | undefined;
+/** The app in front when the panel opened; it gets the focus back (and the paste) after a choice. */
+let previousApp: string | null = null;
+/** The search field, focused each time the panel opens so the keyboard works at once. */
+let searchRef: InputRef | undefined;
 
 async function togglePanel(): Promise<void> {
   if (shown()) {
-    shown.set(false);
+    dismiss();
     return;
   }
   query.set("");
   filter.set("all");
   selected.set(0);
-  const cursor = await cursorPosition();
+  const { cursor, frontApp } = await cursorAndFrontApp();
+  previousApp = frontApp;
   panelOrigin.set(cursor ? placeAtCursor(cursor, PANEL, displays()) : null);
   shown.set(true);
   // The window may be reused rather than made anew: move it there too.
   const o = panelOrigin();
   if (o) panelRef?.setBounds({ origin: o, animated: false });
+  focusPanel();
   console.info(`PasteBox: cursor ${JSON.stringify(cursor)} → panel at ${JSON.stringify(o)}`);
   setTimeout(() => {
     const b = panelRef?.state()?.bounds;
@@ -73,11 +79,34 @@ async function togglePanel(): Promise<void> {
   }, 500);
 }
 
+/** Closes the panel without choosing (Escape, the hotkey again) and gives the focus back to the previous app. */
+function dismiss(): void {
+  const app = previousApp;
+  previousApp = null;
+  shown.set(false);
+  if (app) void activateApp(app);
+}
+
+/** Brings the panel to the front with the keyboard focus in its search field (arrows, Enter and typing work at once). */
+function focusPanel(): void {
+  // Once now, and again after the window has shown: a window made anew is not there yet.
+  const run = () => {
+    panelRef?.focus();
+    searchRef?.focus();
+  };
+  run();
+  setTimeout(run, 60);
+}
+
 /** Copies the clip, hides the panel and, when enabled, pastes into the app that was in front. */
 async function choose(clip: Clip | undefined, paste = settings().autoPaste): Promise<void> {
   if (!clip) return;
   await copyToClipboard(clip);
+  const app = previousApp;
+  previousApp = null;
   shown.set(false);
+  // The panel took the focus: hand it back to the app the user was in.
+  if (app) await activateApp(app);
   if (paste) {
     // Give the previous app a moment to take the focus back.
     setTimeout(() => void pasteToFrontApp(), 180);
@@ -251,7 +280,7 @@ function Panel() {
         const i = FILTERS.findIndex((f) => f.key === filter());
         filter.set(FILTERS[(i + 1) % FILTERS.length].key);
       },
-      escape: () => shown.set(false),
+      escape: dismiss,
       ...Object.fromEntries(
         [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`mod+${n}`, () => void choose(visible()[n - 1], true)]),
       ),
@@ -264,6 +293,7 @@ function Panel() {
       {/* Header: drag area, search and filters */}
       <View class="px-3 pt-3 pb-2 gap-2" desktop={{ windowDrag: true }}>
         <Input
+          ref={(r) => (searchRef = r)}
           autoFocus
           value={query()}
           onChange={(e) => query.set(e.value)}
@@ -373,7 +403,9 @@ function App() {
       resizable={false}
       minimizable={false}
       maximizable={false}
-      closeOnEscape
+      focusable
+      activate
+      onFocusChange={(e) => console.info(`PasteBox: panel ${e.focused ? "has" : "lost"} the keyboard focus`)}
       closeOnBlur
     >
       <Panel />

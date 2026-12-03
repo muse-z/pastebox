@@ -28,6 +28,14 @@ export async function pasteToFrontApp(): Promise<boolean> {
  * AppKit through JXA; it needs no permission. `null` when it cannot tell.
  */
 export async function cursorPosition(): Promise<{ x: number; y: number } | null> {
+  return (await cursorAndFrontApp()).cursor;
+}
+
+/**
+ * The cursor (as `cursorPosition`) and the bundle id of the app in front, read in one call
+ * when the panel opens: the panel takes the focus, so choosing a clip hands it back to that app.
+ */
+export async function cursorAndFrontApp(): Promise<{ cursor: { x: number; y: number } | null; frontApp: string | null }> {
   try {
     const out = await run(
       "/usr/bin/osascript",
@@ -36,16 +44,28 @@ export async function cursorPosition(): Promise<{ x: number; y: number } | null>
         "JavaScript",
         "-e",
         // AppKit's origin is the primary screen's bottom left: flip y against its height.
-        'ObjC.import("AppKit"); var p = $.NSEvent.mouseLocation; var h = $.NSScreen.screens.objectAtIndex(0).frame.size.height; p.x + "," + (h - p.y)',
+        'ObjC.import("AppKit"); var p = $.NSEvent.mouseLocation; var h = $.NSScreen.screens.objectAtIndex(0).frame.size.height; var a = $.NSWorkspace.sharedWorkspace.frontmostApplication; p.x + "," + (h - p.y) + "," + (a ? a.bundleIdentifier.js : "")',
       ],
       { timeoutMs: 2000 },
     );
-    const [x, y] = out.stdout.trim().split(",").map(Number);
-    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+    const [xs, ys, app] = out.stdout.trim().split(",");
+    const x = Number(xs);
+    const y = Number(ys);
+    return {
+      cursor: Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null,
+      frontApp: app && app !== "dev.local.pastebox" ? app : null,
+    };
   } catch (e) {
     console.warn("PasteBox: could not read the cursor position", e);
-    return null;
+    return { cursor: null, frontApp: null };
   }
+}
+
+/** Brings the app with this bundle id back to the front. */
+export async function activateApp(bundleId: string): Promise<void> {
+  await run("/usr/bin/open", ["-b", bundleId], { timeoutMs: 3000 }).catch((e) => {
+    console.warn("PasteBox: could not bring back", bundleId, e);
+  });
 }
 
 /** Opens the Accessibility pane of System Settings. */
