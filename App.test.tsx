@@ -1,4 +1,5 @@
 import { expect, open, test } from "nsh/test";
+import { isImageFile } from "./images";
 import { classify } from "./store";
 
 test("classifies clipboard text", () => {
@@ -34,4 +35,9 @@ test("panel flips left/up near the screen's edges", () => {
 test("panel stays on the display the cursor is on", () => {
   const p = placeAtCursor({ x: 1610, y: 5 }, size, screens);
   expect(p).toEqual({ x: 1618, y: 25 });
+});
+
+test("recognizes copied image files", () => {
+  if (!isImageFile("file:///tmp/a/b.JPG") || !isImageFile("file:///x.png")) throw new Error("image files not recognized");
+  if (isImageFile("file:///x.pdf") || isImageFile("file:///dir")) throw new Error("non-image recognized as image");
 });

@@ -1,14 +1,17 @@
 import { Clipboard, Storage, batch, computed, signal } from "nsh";
+import { deleteImage, hashBytes, imageDataUrl, isImageFile, saveImage, saveImageFile } from "./images";
 
 export type ClipKind = "text" | "link" | "color" | "code" | "file" | "image";
 
 export interface Clip {
   id: string;
   kind: ClipKind;
-  /** Text content; for files, newline-joined file: URLs; for images, the image url. */
+  /** Text content; for files, newline-joined file: URLs; for images, the `file:` URL of the app's copy. */
   text: string;
   /** Image size, for images only. */
   size?: { width: number; height: number };
+  /** SHA-1 of an image's bytes, for images only: the same picture copied twice is one entry. */
+  hash?: string;
   createdAt: number;
   /** Last time it was copied or pasted again. */
   usedAt: number;
@@ -49,7 +52,8 @@ function newId(): string {
 export async function load(): Promise<void> {
   try {
     const raw = await Storage.getItem(STORAGE_KEY);
-    if (raw) history.set(JSON.parse(raw) as Clip[]);
+    // Images from before they were saved to disk had urls that did not outlive the app.
+    if (raw) history.set((JSON.parse(raw) as Clip[]).filter((c) => c.kind !== "image" || c.text.startsWith("file:")));
     const s = await Storage.getItem(SETTINGS_KEY);
     if (s) settings.set({ ...settings(), ...(JSON.parse(s) as Partial<Settings>) });
   } catch (e) {
@@ -65,8 +69,7 @@ function save(): void {
   if (saveTimer !== undefined) clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     saveTimer = undefined;
-    // Images live only in memory: their urls do not outlive the app.
-    const keep = history().filter((c) => c.kind !== "image");
+    const keep = history().filter((c) => c.kind !== "image" || c.text.startsWith("file:"));
     let json = JSON.stringify(keep);
     // Stay under Storage's 5 MB: drop the oldest unpinned items until it fits.
     while (json.length > 4_500_000 && keep.length > 0) {
@@ -89,29 +92,34 @@ export function saveSettings(patch: Partial<Settings>): void {
 }
 
 /** Adds a clip to the top, or moves an identical one there. */
-export function add(kind: ClipKind, text: string, size?: Clip["size"]): void {
+export function add(kind: ClipKind, text: string, size?: Clip["size"], hash?: string): void {
   if (!text || (kind !== "image" && !text.trim())) return;
   if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT);
   const now = Date.now();
   const list = history();
-  const existing = list.find((c) => c.text === text);
+  const existing = list.find((c) => (hash ? c.hash === hash : c.text === text));
   let next: Clip[];
   if (existing) {
     next = [{ ...existing, usedAt: now }, ...list.filter((c) => c !== existing)];
   } else {
-    next = [{ id: newId(), kind, text, size, createdAt: now, usedAt: now, pinned: false }, ...list];
+    next = [{ id: newId(), kind, text, size, hash, createdAt: now, usedAt: now, pinned: false }, ...list];
   }
   // Trim the oldest unpinned items beyond the limit.
   while (next.length > MAX_ITEMS) {
     const i = next.map((c) => c.pinned).lastIndexOf(false);
     if (i < 0) break;
-    next.splice(i, 1);
+    dropImage(next.splice(i, 1)[0]);
   }
   history.set(next);
   save();
 }
 
+function dropImage(clip: Clip | undefined): void {
+  if (clip?.kind === "image") deleteImage(clip.text).catch(() => {});
+}
+
 export function remove(id: string): void {
+  dropImage(history().find((c) => c.id === id));
   history.set(history().filter((c) => c.id !== id));
   save();
 }
@@ -122,6 +130,7 @@ export function togglePin(id: string): void {
 }
 
 export function clearUnpinned(): void {
+  history().filter((c) => !c.pinned).forEach(dropImage);
   history.set(history().filter((c) => c.pinned));
   save();
 }
@@ -129,7 +138,8 @@ export function clearUnpinned(): void {
 /** Puts a clip back on the system clipboard. */
 export async function copyToClipboard(clip: Clip): Promise<void> {
   if (clip.kind === "image") {
-    await Clipboard.writeImage(clip.text);
+    if (clip.hash) lastSeen = "image:" + clip.hash;
+    await Clipboard.writeImage(await imageDataUrl(clip.text));
   } else if (clip.kind === "file") {
     // Files are written back as their paths (text).
     const paths = clip.text.split("\n").map((u) => decodeURIComponent(u.replace(/^file:\/\//, "")));
@@ -139,7 +149,7 @@ export async function copyToClipboard(clip: Clip): Promise<void> {
     lastSeen = clip.text;
     await Clipboard.writeText(clip.text);
   }
-  batch(() => add(clip.kind, clip.text, clip.size));
+  batch(() => add(clip.kind, clip.text, clip.size, clip.hash));
 }
 
 /** Polls the system clipboard (it has no change event) and records new content. */
@@ -156,7 +166,19 @@ export function startMonitor(intervalMs = 500): () => void {
         const text = files.join("\n");
         if (text !== lastSeen) {
           lastSeen = text;
-          add("file", text);
+          // Copied pictures (WeChat, Finder, a browser's "copy image") come as image files: keep them as images.
+          if (files.every(isImageFile)) {
+            for (const f of files) {
+              const img = await saveImageFile(f).catch((e) => {
+                console.warn("PasteBox: could not read image file", f, e);
+                return null;
+              });
+              if (img) add("image", img.url, img.size, img.hash);
+              else add("file", f);
+            }
+          } else {
+            add("file", text);
+          }
         }
         return;
       }
@@ -174,11 +196,15 @@ export function startMonitor(intervalMs = 500): () => void {
         imageCheckedAt = now;
         const img = await Clipboard.readImage();
         if (img) {
-          // Each read gives a new url for the same image: compare by its size.
-          const key = "image:" + img.size.width + "x" + img.size.height;
+          // Each read gives a new url for the same image: compare by its bytes.
+          const bytes = new Uint8Array(await (await fetch(img.url)).arrayBuffer());
+          const hash = hashBytes(bytes);
+          const key = "image:" + hash;
           if (key !== lastSeen) {
             lastSeen = key;
-            add("image", img.url, img.size);
+            const saved = await saveImage(bytes, "png", hash);
+            if (saved) add("image", saved.url, img.size, hash);
+            else console.warn("PasteBox: image not kept (no data directory or over 8 MB)");
           }
         }
       }

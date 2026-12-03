@@ -139,6 +139,9 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
       {props.item().kind === "color" ? (
         <View class="w-3.5 h-3.5 rounded-sm border border-border" style={{ backgroundColor: props.item().text.trim() }} />
       ) : null}
+      {props.item().kind === "image" ? (
+        <Image src={props.item().text} class="w-6 h-6 rounded-sm" style={{ objectFit: "cover" }} />
+      ) : null}
       <Text class={active() ? "flex-1 line-clamp-1 text-sm text-primary-foreground" : "flex-1 line-clamp-1 text-sm text-foreground"}>
         {title(props.item())}
       </Text>
