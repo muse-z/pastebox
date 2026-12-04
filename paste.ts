@@ -1,88 +1,152 @@
-import { run } from "process";
+import { run, spawn } from "process";
+import type { ChildProcess } from "process";
 
 /**
- * Brings back the app that was in front (by process id) and, with `paste`, sends it ⌘V: one
- * `osascript` run, so the switch and the paste follow each other without a gap. Only that app's
- * front window comes forward (no reshuffling of its other windows), and ⌘V goes out as a system
- * key event rather than through System Events. Sending keys needs Accessibility permission
- * (System Settings → Privacy & Security → Accessibility); `"denied"` when it is missing.
+ * A long-lived JXA helper (one `osascript` run for the app's life) that answers one line per
+ * command, so opening the panel and pasting do not each pay for starting a process:
+ * - `info`: the cursor (screen points from the primary display's top left, the coordinates
+ *   `displays()` and `setBounds` use) and the process id of the app in front;
+ * - `return <pid> <0|1>`: brings that app's front window back (without its other windows),
+ *   waits until it is really in front, and with 1 posts ⌘V as a key event.
+ * Posting keys needs Accessibility permission (System Settings → Privacy & Security →
+ * Accessibility); it answers `denied` without it. It exits when its stdin closes.
  */
-export async function returnToApp(pid: number | null, paste: boolean): Promise<"pasted" | "returned" | "denied" | "failed"> {
-  const script = `
-ObjC.import("AppKit"); ObjC.import("ApplicationServices");
-function run(argv) {
-  var pid = Number(argv[0]), paste = argv[1] === "1";
-  if (pid > 0) {
-    var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
-    // 2: NSApplicationActivateIgnoringOtherApps, without bringing all its windows forward.
-    if (app && !app.isNil()) app.activateWithOptions(2);
+const HELPER = `ObjC.import("AppKit"); ObjC.import("ApplicationServices");
+var inH = $.NSFileHandle.fileHandleWithStandardInput;
+var outH = $.NSFileHandle.fileHandleWithStandardOutput;
+function reply(s) { outH.writeData($(s + "\\n").dataUsingEncoding($.NSUTF8StringEncoding)); }
+function spin(sec) { $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(sec)); }
+function front() { var a = $.NSWorkspace.sharedWorkspace.frontmostApplication; return a.isNil() ? 0 : a.processIdentifier; }
+function handle(line) {
+  var p = line.split(" ");
+  if (p[0] === "info") {
+    var m = $.NSEvent.mouseLocation, h = $.NSScreen.screens.objectAtIndex(0).frame.size.height;
+    var a = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+    // PasteBox itself (its panel already open) is never the app to go back to.
+    var pid = a.isNil() || a.bundleIdentifier.js === "dev.local.pastebox" ? 0 : a.processIdentifier;
+    return m.x + "," + (h - m.y) + "," + pid;
   }
-  if (!paste) return "returned";
-  if (!$.AXIsProcessTrusted()) return "denied";
-  // Let the activation land before the keys go out.
-  if (pid > 0) delay(0.06);
-  var src = $.CGEventSourceCreate($.kCGEventSourceStateHIDSystemState);
-  [true, false].forEach(function (down) {
-    var e = $.CGEventCreateKeyboardEvent(src, 9, down); // 9: the V key
-    $.CGEventSetFlags(e, $.kCGEventFlagMaskCommand);
-    $.CGEventPost($.kCGHIDEventTap, e);
-  });
-  return "pasted";
-}`;
-  try {
-    const out = await run("/usr/bin/osascript", ["-l", "JavaScript", "-e", script, String(pid ?? 0), paste ? "1" : "0"], {
-      timeoutMs: 5000,
-    });
-    const result = out.stdout.trim();
-    if (out.code !== 0 || !["pasted", "returned", "denied"].includes(result)) {
-      console.warn("PasteBox: returning to the app failed:", out.stderr.trim());
-      return "failed";
+  if (p[0] === "return") {
+    var pid = Number(p[1]), paste = p[2] === "1", t0 = Date.now();
+    if (pid > 0) {
+      var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+      if (!app.isNil()) app.activateWithOptions(2);
+      for (var i = 0; i < 60 && front() !== pid; i++) spin(0.005);
     }
-    if (result === "denied") console.warn("PasteBox: auto paste needs Accessibility permission");
-    return result as "pasted" | "returned" | "denied";
-  } catch (e) {
-    console.warn("PasteBox: returning to the app failed", e);
-    return "failed";
+    var waited = Date.now() - t0;
+    if (!paste) return "returned " + waited;
+    if (!$.AXIsProcessTrusted()) return "denied " + waited;
+    var src = $.CGEventSourceCreate($.kCGEventSourceStateHIDSystemState);
+    [true, false].forEach(function (down) {
+      var e = $.CGEventCreateKeyboardEvent(src, 9, down);
+      $.CGEventSetFlags(e, $.kCGEventFlagMaskCommand);
+      $.CGEventPost($.kCGHIDEventTap, e);
+    });
+    return "pasted " + waited;
   }
+  return "error unknown";
+}
+function run() {
+  var buf = "";
+  for (;;) {
+    var d = inH.availableData;
+    if (Number(d.length) < 1) return "";
+    buf += $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js;
+    var n;
+    while ((n = buf.indexOf("\\n")) >= 0) { var line = buf.slice(0, n); buf = buf.slice(n + 1); reply(handle(line)); }
+  }
+}
+`;
+
+let helper: ChildProcess | null = null;
+const waiting: ((line: string) => void)[] = [];
+
+function startHelper(): ChildProcess {
+  const child = spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", HELPER], { stdin: "pipe", lines: true });
+  child.on("stdout", (line) => waiting.shift()?.(line));
+  child.on("stderr", (text) => console.warn("PasteBox helper:", text));
+  child.on("exit", () => {
+    if (helper === child) helper = null;
+    // Whatever was waiting will hear nothing more.
+    waiting.splice(0).forEach((resolve) => resolve(""));
+  });
+  return child;
+}
+
+/** Sends one command to the helper (started on first use) and resolves with its answer ("" on failure). */
+function ask(command: string, timeoutMs = 2000): Promise<string> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (line: string) => {
+      if (done) return;
+      done = true;
+      resolve(line);
+    };
+    try {
+      helper ??= startHelper();
+      waiting.push(finish);
+      helper.write(command + "\n");
+    } catch (e) {
+      console.warn("PasteBox: helper failed", e);
+      helper?.kill();
+      helper = null;
+      finish("");
+      return;
+    }
+    setTimeout(() => {
+      if (done) return;
+      // A helper that stopped answering is replaced; its queue is dropped with it.
+      console.warn("PasteBox: helper timed out on", command);
+      const stale = helper;
+      helper = null;
+      stale?.kill();
+      waiting.splice(0);
+      finish("");
+    }, timeoutMs);
+  });
+}
+
+/** Starts the helper ahead of the first hotkey, so even the first open is quick. */
+export function warmUp(): void {
+  void ask("info");
 }
 
 /**
- * The mouse cursor's position in screen points, from the primary display's top left corner
- * (the coordinates nsh's `displays()` and `setBounds` use). nsh has no API for it, so this asks
- * AppKit through JXA; it needs no permission. `null` when it cannot tell.
+ * Brings back the app that was in front (by process id) and, with `paste`, sends it ⌘V.
+ * `"denied"` when Accessibility permission is missing.
+ */
+export async function returnToApp(pid: number | null, paste: boolean): Promise<"pasted" | "returned" | "denied" | "failed"> {
+  const answer = (await ask(`return ${pid ?? 0} ${paste ? 1 : 0}`)).split(" ")[0];
+  if (answer === "pasted" || answer === "returned") return answer;
+  if (answer === "denied") {
+    console.warn("PasteBox: auto paste needs Accessibility permission");
+    return "denied";
+  }
+  console.warn("PasteBox: returning to the app failed:", answer);
+  return "failed";
+}
+
+/**
+ * The mouse cursor's position in screen points, from the primary display's top left corner.
+ * nsh has no API for it, so the helper asks AppKit; it needs no permission. `null` when it cannot tell.
  */
 export async function cursorPosition(): Promise<{ x: number; y: number } | null> {
   return (await cursorAndFrontApp()).cursor;
 }
 
 /**
- * The cursor (as `cursorPosition`) and the process id of the app in front, read in one call
+ * The cursor (as `cursorPosition`) and the process id of the app in front, read together
  * when the panel opens: the panel takes the focus, so choosing a clip hands it back to that app.
  */
 export async function cursorAndFrontApp(): Promise<{ cursor: { x: number; y: number } | null; frontApp: number | null }> {
-  try {
-    const out = await run(
-      "/usr/bin/osascript",
-      [
-        "-l",
-        "JavaScript",
-        "-e",
-        // AppKit's origin is the primary screen's bottom left: flip y against its height.
-        'ObjC.import("AppKit"); var p = $.NSEvent.mouseLocation; var h = $.NSScreen.screens.objectAtIndex(0).frame.size.height; var a = $.NSWorkspace.sharedWorkspace.frontmostApplication; p.x + "," + (h - p.y) + "," + (a && a.bundleIdentifier.js !== "dev.local.pastebox" ? a.processIdentifier : 0)',
-      ],
-      { timeoutMs: 2000 },
-    );
-    const [xs, ys, app] = out.stdout.trim().split(",");
-    const x = Number(xs);
-    const y = Number(ys);
-    return {
-      cursor: Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null,
-      frontApp: Number(app) > 0 ? Number(app) : null,
-    };
-  } catch (e) {
-    console.warn("PasteBox: could not read the cursor position", e);
-    return { cursor: null, frontApp: null };
-  }
+  const [xs, ys, pids] = (await ask("info")).split(",");
+  const x = Number(xs);
+  const y = Number(ys);
+  const pid = Number(pids);
+  return {
+    cursor: xs && Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null,
+    frontApp: pid > 0 ? pid : null,
+  };
 }
 
 /** Opens the Accessibility pane of System Settings. */

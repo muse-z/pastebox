@@ -2,7 +2,7 @@ import { Image, List, Text, View, computed, effect, keymap, mount, signal, untra
 import type { ListRef } from "nsh";
 import { Application, GlobalShortcut, Menu, Tray, Window, displays } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
-import { cursorAndFrontApp, openAccessibilitySettings, returnToApp } from "./paste";
+import { cursorAndFrontApp, openAccessibilitySettings, returnToApp, warmUp } from "./paste";
 import { placeAtCursor } from "./place";
 import {
   type Clip,
@@ -112,13 +112,16 @@ function focusPanel(): void {
 /** Hides the panel, copies the clip and, when enabled, pastes it into the app that was in front. */
 async function choose(clip: Clip | undefined, paste = settings().autoPaste): Promise<void> {
   if (!clip) return;
+  const t0 = Date.now();
   const app = previousApp;
   previousApp = null;
   // Hide first, so the panel goes away at once while the copy and the switch back happen.
   shown.set(false);
   await copyToClipboard(clip);
   // The panel took the focus: hand it back to the app the user was in, and paste there.
+  const copied = Date.now();
   const result = await returnToApp(app, paste);
+  console.info(`PasteBox: ${result} in ${Date.now() - t0} ms (copy ${copied - t0} ms)`);
   // Without Accessibility permission the clip is only copied: show where to grant it, once per run.
   if (result === "denied" && !askedForAccessibility) {
     askedForAccessibility = true;
@@ -364,6 +367,7 @@ function Panel() {
 
 function App() {
   load().then(() => startMonitor());
+  warmUp();
 
   // However the panel closes (a choice, Escape, a click elsewhere), note what was selected and when.
   let wasShown = false;
