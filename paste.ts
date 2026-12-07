@@ -8,6 +8,8 @@ import type { ChildProcess } from "process";
  *   `displays()` and `setBounds` use) and the process id of the app in front;
  * - `return <pid> <0|1>`: brings that app's front window back (without its other windows),
  *   waits until it is really in front, and with 1 posts ⌘V as a key event.
+ * - `source <dir>`: the bundle id and name of the app in front (where a copy came from), writing
+ *   its icon to `<dir>/<bundle id>.png` the first time.
  * Posting keys needs Accessibility permission (System Settings → Privacy & Security →
  * Accessibility); it answers `denied` without it. It exits when its stdin closes.
  */
@@ -43,6 +45,28 @@ function handle(line) {
       $.CGEventPost($.kCGHIDEventTap, e);
     });
     return "pasted " + waited;
+  }
+  if (p[0] === "source") {
+    // The app in front, as the source of what was just copied; its icon is written once as <dir>/<bundle id>.png.
+    spin(0.01);
+    var a = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+    if (a.isNil() || a.bundleIdentifier.isNil()) return "";
+    var bid = a.bundleIdentifier.js.replace(/[^A-Za-z0-9._-]/g, "_");
+    if (bid === "dev.local.pastebox") return "";
+    var name = a.localizedName.isNil() ? bid : a.localizedName.js;
+    var dir = line.slice(7), path = dir + "/" + bid + ".png";
+    var fm = $.NSFileManager.defaultManager;
+    if (!fm.fileExistsAtPath(path) && !a.icon.isNil()) {
+      fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(dir, true, $(), null);
+      var rect = $.NSMakeRect(0, 0, 64, 64);
+      var out = $.NSImage.alloc.initWithSize($.NSMakeSize(64, 64));
+      out.lockFocus;
+      a.icon.drawInRectFromRectOperationFraction(rect, $.NSZeroRect, $.NSCompositingOperationSourceOver, 1.0);
+      var rep = $.NSBitmapImageRep.alloc.initWithFocusedViewRect(rect);
+      out.unlockFocus;
+      rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({})).writeToFileAtomically(path, true);
+    }
+    return bid + "|" + name.replace(/[|\\r\\n]/g, " ");
   }
   return "error unknown";
 }
@@ -104,6 +128,20 @@ function ask(command: string, timeoutMs = 2000): Promise<string> {
       finish("");
     }, timeoutMs);
   });
+}
+
+/** Where a clip was copied from: the app in front at the time. */
+export interface ClipSource {
+  /** The app's bundle identifier; its icon is `<icons dir>/<id>.png`. */
+  id: string;
+  name: string;
+}
+
+/** The app in front now, with its icon saved under `iconsDir`; `undefined` when there is none to name. */
+export async function frontSource(iconsDir: string): Promise<ClipSource | undefined> {
+  const answer = await ask(`source ${iconsDir}`);
+  const i = answer.indexOf("|");
+  return i > 0 ? { id: answer.slice(0, i), name: answer.slice(i + 1) } : undefined;
 }
 
 /** Starts the helper ahead of the first hotkey, so even the first open is quick. */

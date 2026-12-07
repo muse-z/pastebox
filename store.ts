@@ -16,6 +16,8 @@ export interface Clip {
   /** Last time it was copied or pasted again. */
   usedAt: number;
   pinned: boolean;
+  /** The app it was copied from (its bundle id and name), when known. */
+  source?: { id: string; name: string };
   /** The collection the user put it in (a `Folder`'s id), if any. */
   folder?: string;
 }
@@ -38,10 +40,12 @@ export interface Settings {
   autoPaste: boolean;
   /** How the panel shows the clips: one line each, two lines with the time, or a grid of tiles. */
   view: "compact" | "rich" | "grid";
+  /** How opaque the panel is, from 0.3 to 1. */
+  opacity: number;
 }
 
 export const history = signal<Clip[]>([]);
-export const settings = signal<Settings>({ paused: false, autoPaste: true, view: "compact" });
+export const settings = signal<Settings>({ paused: false, autoPaste: true, view: "compact", opacity: 1 });
 export const folders = signal<Folder[]>([]);
 
 /** Whether a clip is kept when history is trimmed or cleared: a favorite, or one in a collection. */
@@ -113,7 +117,7 @@ export function saveSettings(patch: Partial<Settings>): void {
 }
 
 /** Adds a clip to the top, or moves an identical one there. */
-export function add(kind: ClipKind, text: string, size?: Clip["size"], hash?: string): void {
+export function add(kind: ClipKind, text: string, size?: Clip["size"], hash?: string, source?: Clip["source"]): void {
   if (!text || (kind !== "image" && !text.trim())) return;
   if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT);
   const now = Date.now();
@@ -121,9 +125,9 @@ export function add(kind: ClipKind, text: string, size?: Clip["size"], hash?: st
   const existing = list.find((c) => (hash ? c.hash === hash : c.text === text));
   let next: Clip[];
   if (existing) {
-    next = [{ ...existing, usedAt: now }, ...list.filter((c) => c !== existing)];
+    next = [{ ...existing, usedAt: now, source: source ?? existing.source }, ...list.filter((c) => c !== existing)];
   } else {
-    next = [{ id: newId(), kind, text, size, hash, createdAt: now, usedAt: now, pinned: false }, ...list];
+    next = [{ id: newId(), kind, text, size, hash, source, createdAt: now, usedAt: now, pinned: false }, ...list];
   }
   // Trim the oldest unpinned items beyond the limit.
   while (next.length > MAX_ITEMS) {
@@ -212,8 +216,12 @@ export async function copyToClipboard(clip: Clip): Promise<void> {
   touch(clip.id);
 }
 
-/** Polls the system clipboard (it has no change event) and records new content. */
-export function startMonitor(intervalMs = 500): () => void {
+/**
+ * Polls the system clipboard (it has no change event) and records new content.
+ * `sourceOf` names the app a new clip came from (the one in front when it is seen).
+ */
+export function startMonitor(intervalMs = 500, sourceOf?: () => Promise<Clip["source"]>): () => void {
+  const source = async () => (sourceOf ? sourceOf().catch(() => undefined) : undefined);
   let busy = false;
   // Reading an image is costly: while one stays on the clipboard, look at it again only every few seconds.
   let imageCheckedAt = 0;
@@ -227,17 +235,18 @@ export function startMonitor(intervalMs = 500): () => void {
         if (text !== lastSeen) {
           lastSeen = text;
           // Copied pictures (WeChat, Finder, a browser's "copy image") come as image files: keep them as images.
+          const from = await source();
           if (files.every(isImageFile)) {
             for (const f of files) {
               const img = await saveImageFile(f).catch((e) => {
                 console.warn("PasteBox: could not read image file", f, e);
                 return null;
               });
-              if (img) add("image", img.url, img.size, img.hash);
-              else add("file", f);
+              if (img) add("image", img.url, img.size, img.hash, from);
+              else add("file", f, undefined, undefined, from);
             }
           } else {
-            add("file", text);
+            add("file", text, undefined, undefined, from);
           }
         }
         return;
@@ -246,7 +255,7 @@ export function startMonitor(intervalMs = 500): () => void {
         const text = await Clipboard.readText();
         if (text && text !== lastSeen) {
           lastSeen = text;
-          add(classify(text), text);
+          add(classify(text), text, undefined, undefined, await source());
         }
         return;
       }
@@ -264,8 +273,9 @@ export function startMonitor(intervalMs = 500): () => void {
             lastSeen = key;
           } else if (key !== lastSeen) {
             lastSeen = key;
+            const from = await source();
             const saved = await saveImage(bytes, "png", hash);
-            if (saved) add("image", saved.url, img.size, hash);
+            if (saved) add("image", saved.url, img.size, hash, from);
             else console.warn("PasteBox: image not kept (no data directory or over 8 MB)");
           }
         }

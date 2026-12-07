@@ -6,6 +6,8 @@ set -e
 cd "$(dirname "$0")/.."
 IDENTITY="PasteBox Local Signing"
 KEYCHAIN="$HOME/Library/Keychains/pastebox-signing.keychain-db"
+# The helper is a script inside a string: check it runs before shipping it.
+if command -v node >/dev/null 2>&1; then node scripts/check-helper.mjs; fi
 nsh package --target macos
 if [ -f "$KEYCHAIN" ]; then
   security unlock-keychain -p "" "$KEYCHAIN"

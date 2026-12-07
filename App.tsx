@@ -3,7 +3,8 @@ import type { ListRef, Tokens } from "nsh";
 import { Input } from "nsh/base";
 import { Application, GlobalShortcut, Menu, Tray, Window, displays } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
-import { cursorAndFrontApp, openAccessibilitySettings, returnToApp, warmUp } from "./paste";
+import process from "process";
+import { cursorAndFrontApp, frontSource, openAccessibilitySettings, returnToApp, warmUp } from "./paste";
 import { placeAtCursor } from "./place";
 import {
   type Clip,
@@ -13,6 +14,7 @@ import {
   copyToClipboard,
   addFolder,
   filter,
+  query,
   folders,
   removeFolder,
   setFolder,
@@ -53,6 +55,14 @@ const tabs = computed(() => [
 ]);
 /** Whether the name of a new collection is being typed (the + button). */
 const naming = signal(false);
+/** Whether the search field shows (the F key); what it holds is `query`. */
+const searching = signal(false);
+
+/** Hides the search field and shows every clip again. */
+function closeSearch(): void {
+  searching.set(false);
+  query.set("");
+}
 let newName = "";
 
 /** Shows the tab `delta` places from the current one (the left and right arrows). */
@@ -93,6 +103,7 @@ async function togglePanel(): Promise<void> {
   }
   const restore = lastClose && Date.now() - lastClose.at < RESTORE_SELECTION_MS ? lastClose : null;
   naming.set(false);
+  closeSearch();
   filter.set(restore && tabs().some((t) => t.key === restore.filter) ? restore.filter : "all");
   const i = restore?.id ? visible().findIndex((c) => c.id === restore.id) : -1;
   select(Math.max(0, i));
@@ -181,6 +192,7 @@ const ICONS = {
   star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
   list: '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>',
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   image:
     '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
@@ -222,7 +234,7 @@ function overflows(clip: Clip): boolean {
 
 /** A card's height with the gap under it: the bubble is placed by the cards above the selected one. */
 function rowHeight(clip: Clip): number {
-  if (clip.kind === "image") return 8 + 4 + imageHeight(clip);
+  if (clip.kind === "image") return view() === "rich" ? 8 + 4 + 24 + 16 + 64 : 8 + 4 + imageHeight(clip);
   return view() === "rich" ? 8 + 4 + 24 + 16 + 44 : 8 + 4 + 24 + 22 + 6 + 18;
 }
 
@@ -257,6 +269,22 @@ function KindIcon(props: { kind: ClipKind; size: number }) {
     >
       <Icon name={kindIcon(props.kind)} size={Math.round(props.size * 0.6)} color="primary-foreground" />
     </View>
+  );
+}
+
+/** Where the icons of the apps clips came from are kept (written by the helper). */
+const ICONS_DIR = process.dataDir ? `${process.dataDir}/icons` : null;
+
+/** The icon of the app a clip was copied from; its kind's icon when the app is not known. */
+function SourceIcon(props: { clip: () => Clip; size: number }) {
+  return props.clip().source && ICONS_DIR ? (
+    <Image
+      src={`file://${ICONS_DIR}/${props.clip().source!.id}.png`}
+      tooltip={props.clip().source!.name}
+      style={{ width: props.size, height: props.size }}
+    />
+  ) : (
+    <KindIcon kind={props.clip().kind} size={Math.round(props.size * 0.85)} />
   );
 }
 
@@ -301,7 +329,7 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
       class={view() === "grid" ? "flex-1 px-1 pb-2" : "px-3 pb-2"}
       style={{ height: view() === "grid" ? TILE_HEIGHT : rowHeight(clip()) }}
     >
-      {clip().kind === "image" ? (
+      {clip().kind === "image" && view() !== "rich" ? (
         <View
           class={
             active()
@@ -313,15 +341,26 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
         </View>
       ) : view() === "rich" ? (
         <View class={active() ? `${CARD_RICH} border-primary` : `${CARD_RICH} border-card`}>
-          <KindIcon kind={clip().kind} size={28} />
+          <SourceIcon clip={clip} size={32} />
           <View class="flex-1">
             <View class="h-4 flex-row items-center justify-end gap-1">
               {clip().pinned ? <Icon name="star" size={11} color="warning" /> : null}
               <Text class="text-[11px] leading-4 text-tertiary">{clockTime(clip().usedAt)}</Text>
             </View>
-            <Text class="h-11 text-sm leading-[22px] text-foreground" style={{ numberOfLines: 2 }}>
-              {clip().kind === "file" ? title(clip()) : clip().text.trim().slice(0, 300)}
-            </Text>
+            {clip().kind === "image" ? (
+              <Image src={clip().text} class="h-16 rounded-md" style={{ objectFit: "contain", objectPosition: "left" }} />
+            ) : (
+              <Text
+                class={
+                  clip().kind === "code"
+                    ? "h-11 text-[13px] leading-[22px] font-mono text-foreground"
+                    : "h-11 text-sm leading-[22px] text-foreground"
+                }
+                style={{ numberOfLines: 2 }}
+              >
+                {clip().kind === "file" ? title(clip()) : clip().text.trim().slice(0, 300)}
+              </Text>
+            )}
           </View>
         </View>
       ) : view() === "grid" ? (
@@ -334,7 +373,7 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
             </Text>
           )}
           <View class="h-4 flex-row items-center gap-1">
-            <KindIcon kind={clip().kind} size={13} />
+            <SourceIcon clip={clip} size={15} />
             <Text class="text-[11px] leading-4 text-tertiary">{clockTime(clip().usedAt)}</Text>
             {clip().pinned ? <Icon name="star" size={11} color="warning" /> : null}
           </View>
@@ -405,7 +444,7 @@ function Bubble() {
     return Math.round(Math.max(60, Math.min(320, (w * size.height) / size.width)));
   };
   return (
-    <View class="w-[360px] rounded-(--radius) border border-border bg-card p-3 gap-2">
+    <View class="w-[360px] rounded-(--radius) border border-border bg-card p-3 gap-2" style={{ opacity: settings().opacity }}>
       {clip()?.kind === "image" ? (
         <Image src={clip()!.text} class="rounded-(--radius)" style={{ height: imageHeight(), objectFit: "contain" }} />
       ) : (
@@ -468,11 +507,17 @@ function Panel() {
     {
       up: () => !naming() && move(-1),
       down: () => !naming() && move(1),
-      left: () => !naming() && moveTab(-1),
-      right: () => !naming() && moveTab(1),
     },
     { when: "always", repeat: true },
   );
+  // Left and right move the caret while a field is typed in, and change tab otherwise. F opens the search.
+  keymap.bind({ left: () => moveTab(-1), right: () => moveTab(1) }, { repeat: true });
+  keymap.bind({
+    f: () => {
+      naming.set(false);
+      searching.set(true);
+    },
+  });
   keymap.bind(
     {
       pageup: () => !naming() && move(-8),
@@ -481,9 +526,18 @@ function Panel() {
       "mod+enter": () => !naming() && void choose(current(), false),
       "mod+c": () => !naming() && void choose(current(), false),
       "mod+p": () => !naming() && current() && togglePin(current()!.id),
-      "mod+backspace": () => !naming() && current() && remove(current()!.id),
+      "mod+f": () => {
+        naming.set(false);
+        searching.set(true);
+      },
+      "mod+backspace": () => (searching() ? query.set("") : !naming() && current() && remove(current()!.id)),
       tab: () => !naming() && moveTab(1),
-      escape: () => (naming() ? (naming.set(false), focusPanel()) : dismiss()),
+      escape: () => {
+        if (naming()) naming.set(false);
+        else if (searching()) closeSearch();
+        else return dismiss();
+        focusPanel();
+      },
       ...Object.fromEntries(
         [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`mod+${n}`, () => !naming() && void choose(visible()[n - 1], true)]),
       ),
@@ -492,7 +546,7 @@ function Panel() {
   );
 
   return (
-    <View class="flex-1 bg-background">
+    <View class="flex-1 bg-background" style={{ opacity: settings().opacity }}>
       {/* Title bar: the tabs after the window controls, and + to make a collection */}
       <View class="h-11 flex-row items-center pl-[76px] pr-2" desktop={{ windowDrag: true }}>
         {naming() ? (
@@ -502,6 +556,15 @@ function Panel() {
             onChange={(e) => (newName = e.value)}
             onSubmit={commitFolder}
             onBlur={() => naming.set(false)}
+            class="flex-1 h-7 rounded-full px-3 bg-accent text-[13px] text-foreground placeholder:text-muted-foreground"
+          />
+        ) : searching() ? (
+          <Input
+            autoFocus
+            testID="search"
+            placeholder="搜索"
+            value={query()}
+            onChange={(e) => query.set(e.value)}
             class="flex-1 h-7 rounded-full px-3 bg-accent text-[13px] text-foreground placeholder:text-muted-foreground"
           />
         ) : (
@@ -585,7 +648,7 @@ function Panel() {
         <View class="flex-1 items-center justify-center gap-3">
           <Text class="text-2xl text-tertiary">(｡･ω･｡)</Text>
           <Text class="text-sm leading-[22px] text-muted-foreground">
-            {history().length === 0 ? "复制点什么，它会出现在这里" : "这里还没有内容"}
+            {history().length === 0 ? "复制点什么，它会出现在这里" : query().trim() ? "没有找到匹配的内容" : "这里还没有内容"}
           </Text>
         </View>
       )}
@@ -617,11 +680,34 @@ function Panel() {
             {settings().paused ? `已暂停 · ${visible().length.toLocaleString()} 个项目` : `${visible().length.toLocaleString()} 个项目`}
           </Text>
         </View>
-        <View class="w-7" />
+        <View
+          role="button"
+          testID="settings"
+          tooltip="设置"
+          onPress={(e) =>
+            void Menu.popup(
+              [
+                { label: "透明度", disabled: true },
+                ...OPACITIES.map((o) => ({
+                  label: o === 1 ? "不透明" : `${Math.round(o * 100)}%`,
+                  checked: Math.abs(settings().opacity - o) < 0.01,
+                  onSelect: () => saveSettings({ opacity: o }),
+                })),
+              ],
+              e.pagePosition,
+            )
+          }
+          class="w-7 h-7 items-center justify-center rounded-full hover:bg-accent"
+        >
+          <Icon name="settings" size={15} color="muted-foreground" />
+        </View>
       </View>
     </View>
   );
 }
+
+/** How opaque the panel can be made (the settings button). */
+const OPACITIES = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
 
 const VIEWS: { key: Settings["view"]; label: string }[] = [
   { key: "compact", label: "简洁列表" },
@@ -630,7 +716,7 @@ const VIEWS: { key: Settings["view"]; label: string }[] = [
 ];
 
 function App() {
-  load().then(() => startMonitor());
+  load().then(() => startMonitor(500, async () => (ICONS_DIR ? frontSource(ICONS_DIR) : undefined)));
   warmUp();
 
   // However the panel closes (a choice, Escape, a click elsewhere), note what was selected and when.
@@ -695,7 +781,8 @@ function App() {
       titleBar={{ style: "hidden" }}
       level="floating"
       workspaces="all"
-      backdrop="popover"
+      backdrop={settings().opacity < 1 ? "none" : "popover"}
+      transparent={settings().opacity < 1}
       taskbar={false}
       resizable={false}
       minimizable={false}
