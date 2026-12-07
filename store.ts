@@ -42,10 +42,12 @@ export interface Settings {
   view: "compact" | "rich" | "grid";
   /** How opaque the panel is, from 0.3 to 1. */
   opacity: number;
+  /** The row of key hints above the bottom bar (a guide for new users; it can be hidden). */
+  showHints: boolean;
 }
 
 export const history = signal<Clip[]>([]);
-export const settings = signal<Settings>({ paused: false, autoPaste: true, view: "compact", opacity: 1 });
+export const settings = signal<Settings>({ paused: false, autoPaste: true, view: "compact", opacity: 1, showHints: true });
 export const folders = signal<Folder[]>([]);
 
 /** Whether a clip is kept when history is trimmed or cleared: a favorite, or one in a collection. */

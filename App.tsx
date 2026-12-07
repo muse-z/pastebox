@@ -9,7 +9,6 @@ import { placeAtCursor } from "./place";
 import {
   type Clip,
   type Settings,
-  type ClipKind,
   clearUnpinned,
   copyToClipboard,
   addFolder,
@@ -182,25 +181,14 @@ function title(clip: Clip): string {
 
 /** Lucide icons (the design system's only icon family), drawn as template images tinted with a token. */
 const ICONS = {
-  pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
-  clipboard:
-    '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
-  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
-  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
-  code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
-  text: '<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>',
   star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
   list: '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>',
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
-  image:
-    '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
 } as const;
 
-function kindIcon(kind: ClipKind): keyof typeof ICONS {
-  return kind === "file" ? "file" : kind === "link" ? "link" : kind === "code" ? "code" : kind === "image" ? "image" : "text";
-}
 
 function Icon(props: { name: keyof typeof ICONS; size: number; color: keyof Tokens }) {
   const src = () =>
@@ -260,22 +248,10 @@ function imageHeight(clip: Clip): number {
   return Math.round(Math.max(72, Math.min(200, (CARD_WIDTH * size.height) / size.width)));
 }
 
-/** The clip's kind as a small app-like icon: white on the kind's color. */
-function KindIcon(props: { kind: ClipKind; size: number }) {
-  return (
-    <View
-      class="items-center justify-center rounded-md"
-      style={{ width: props.size, height: props.size, backgroundColor: token(`kind-${props.kind}` as keyof Tokens) as string }}
-    >
-      <Icon name={kindIcon(props.kind)} size={Math.round(props.size * 0.6)} color="primary-foreground" />
-    </View>
-  );
-}
-
 /** Where the icons of the apps clips came from are kept (written by the helper). */
 const ICONS_DIR = process.dataDir ? `${process.dataDir}/icons` : null;
 
-/** The icon of the app a clip was copied from; its kind's icon when the app is not known. */
+/** The icon of the app a clip was copied from; an empty space of its size when the app is not known. */
 function SourceIcon(props: { clip: () => Clip; size: number }) {
   return props.clip().source && ICONS_DIR ? (
     <Image
@@ -284,7 +260,7 @@ function SourceIcon(props: { clip: () => Clip; size: number }) {
       style={{ width: props.size, height: props.size }}
     />
   ) : (
-    <KindIcon kind={props.clip().kind} size={Math.round(props.size * 0.85)} />
+    <View style={{ width: props.size, height: props.size }} />
   );
 }
 
@@ -343,12 +319,19 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
         <View class={active() ? `${CARD_RICH} border-primary` : `${CARD_RICH} border-card`}>
           <SourceIcon clip={clip} size={32} />
           <View class="flex-1">
-            <View class="h-4 flex-row items-center justify-end gap-1">
+            {/* Over a picture the time floats in the corner, so the picture centers in the whole card. */}
+            <View
+              class={
+                clip().kind === "image"
+                  ? "absolute top-0 right-0 z-10 h-4 flex-row items-center gap-1"
+                  : "h-4 flex-row items-center justify-end gap-1"
+              }
+            >
               {clip().pinned ? <Icon name="star" size={11} color="warning" /> : null}
               <Text class="text-[11px] leading-4 text-tertiary">{clockTime(clip().usedAt)}</Text>
             </View>
             {clip().kind === "image" ? (
-              <Image src={clip().text} class="h-16 rounded-md" style={{ objectFit: "contain", objectPosition: "left" }} />
+              <Image src={clip().text} class="h-20 rounded-md" style={{ objectFit: "contain", objectPosition: "center" }} />
             ) : (
               <Text
                 class={
@@ -373,7 +356,7 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
             </Text>
           )}
           <View class="h-4 flex-row items-center gap-1">
-            <SourceIcon clip={clip} size={15} />
+            {clip().source ? <SourceIcon clip={clip} size={15} /> : null}
             <Text class="text-[11px] leading-4 text-tertiary">{clockTime(clip().usedAt)}</Text>
             {clip().pinned ? <Icon name="star" size={11} color="warning" /> : null}
           </View>
@@ -389,7 +372,6 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
           <Text class="h-[22px] line-clamp-1 text-sm leading-[22px] text-foreground">{title(clip())}</Text>
         )}
         <View class="h-[18px] flex-row items-center gap-1.5">
-          <KindIcon kind={clip().kind} size={14} />
           <Text class="text-xs leading-[18px] text-muted-foreground">{`${footnote(clip())} · ${relTime(clip().usedAt)}`}</Text>
           {clip().pinned ? <Icon name="star" size={12} color="warning" /> : null}
           <View class="flex-1" />
@@ -461,9 +443,9 @@ function Bubble() {
             : (clip()?.text.trim().slice(0, 3000) ?? "")}
         </Text>
       )}
-      {/* The clip's kind (a small icon), when it was used, and its size */}
+      {/* The app it came from (when known), when it was used, and its size */}
       <View class="flex-row items-center gap-1.5">
-        <KindIcon kind={clip()?.kind ?? "text"} size={16} />
+        {clip()?.source ? <SourceIcon clip={() => clip()!} size={16} /> : null}
         <Text class="text-xs leading-[18px] text-muted-foreground">{clip() ? relTime(clip()!.usedAt) : ""}</Text>
         <View class="flex-1" />
         <Text class="text-xs leading-[18px] text-muted-foreground">{clip() ? footnote(clip()!) : ""}</Text>
@@ -652,6 +634,27 @@ function Panel() {
           </Text>
         </View>
       )}
+      {/* Key hints, a guide for new users; × hides them, the settings menu shows them again */}
+      {settings().showHints ? (
+        <View class="mx-3 mb-1 flex-row items-center gap-x-3 gap-y-1 flex-wrap rounded-(--radius) bg-card px-3 py-2">
+          <Hint keys="↑↓" label="选择" />
+          <Hint keys="↩" label="粘贴" />
+          <Hint keys="←→" label="收藏夹" />
+          <Hint keys="F" label="搜索" />
+          <Hint keys="⌘P" label="收藏" />
+          <Hint keys="⌘1-9" label="快速粘贴" />
+          <Hint keys="esc" label="关闭" />
+          <View
+            role="button"
+            testID="hide-hints"
+            tooltip="不再显示（可在设置里打开）"
+            onPress={() => saveSettings({ showHints: false })}
+            class="absolute top-1 right-1 w-5 h-5 items-center justify-center rounded-full hover:bg-accent"
+          >
+            <Icon name="x" size={11} color="tertiary" />
+          </View>
+        </View>
+      ) : null}
       {/* Bottom bar: the view switch, and how many clips there are */}
       <View class="h-9 flex-row items-center px-2">
         <View
@@ -693,6 +696,12 @@ function Panel() {
                   checked: Math.abs(settings().opacity - o) < 0.01,
                   onSelect: () => saveSettings({ opacity: o }),
                 })),
+                { type: "separator" as const },
+                {
+                  label: "显示快捷键提示",
+                  checked: settings().showHints,
+                  onSelect: () => saveSettings({ showHints: !settings().showHints }),
+                },
               ],
               e.pagePosition,
             )
@@ -708,6 +717,17 @@ function Panel() {
 
 /** How opaque the panel can be made (the settings button). */
 const OPACITIES = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
+
+function Hint(props: { keys: string; label: string }) {
+  return (
+    <View class="flex-row items-center gap-1">
+      <View class="h-[18px] min-w-[18px] items-center justify-center rounded-md px-1 bg-accent">
+        <Text class="text-[11px] leading-4 text-muted-foreground">{props.keys}</Text>
+      </View>
+      <Text class="text-xs leading-[18px] text-muted-foreground">{props.label}</Text>
+    </View>
+  );
+}
 
 const VIEWS: { key: Settings["view"]; label: string }[] = [
   { key: "compact", label: "简洁列表" },

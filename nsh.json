@@ -59,13 +59,7 @@
         "ring": "#1A6BFF",
         "radius": "14px",
         "tertiary": "#B4B4B8",
-        "warning": "#F59E0B",
-        "kind-text": "#34A853",
-        "kind-link": "#1A6BFF",
-        "kind-code": "#8E5CF7",
-        "kind-file": "#F59E0B",
-        "kind-image": "#FF5A7A",
-        "kind-color": "#8A8A8E"
+        "warning": "#F59E0B"
       },
       "dark": {
         "background": "#1E1E1F",
@@ -88,13 +82,7 @@
         "ring": "#3B82FF",
         "radius": "14px",
         "tertiary": "#636366",
-        "warning": "#F59E0B",
-        "kind-text": "#34A853",
-        "kind-link": "#1A6BFF",
-        "kind-code": "#8E5CF7",
-        "kind-file": "#F59E0B",
-        "kind-image": "#FF5A7A",
-        "kind-color": "#8A8A8E"
+        "warning": "#F59E0B"
       }
     }
   }
