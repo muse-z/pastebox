@@ -4,6 +4,10 @@
   "version": "1.0.0",
   "build": 3,
   "singleInstance": true,
+  "updater": {
+    "github": "muse-z/pastebox",
+    "publicKey": "YM6U+zKNibTnSnyzPr8xdeAe82FAZ/UskGEGw9xGdgE="
+  },
   "macos": {
     "activationPolicy": "accessory"
   },

@@ -16,6 +16,7 @@
 - `↑↓` 选择，`↩` 粘贴到之前的 App，`⌘↩` / `⌘C` 只复制不粘贴，`⌘1–9` 快速粘贴
 - `⌘P` 收藏，`⌘⌫` 删除，右键条目弹出菜单
 - 菜单栏图标：暂停记录、开关自动粘贴、清空历史、退出
+- 自动更新：启动后和之后每 6 小时检查一次 GitHub Releases，有新版本就在后台下载，退出 PasteBox 时替换安装；菜单栏里也可以「检查更新…」
 - 最多 300 条，保存在 `~/Library/Application Support/dev.local.pastebox/`
 
 ## 开发
@@ -26,6 +27,7 @@ nsh check                  # 类型检查
 nsh test                   # 测试
 nsh package --target macos # 打包到 .nsh/out/PasteBox.app
 ./scripts/install.sh       # 检查粘贴小助手脚本、打包、用本机签名证书签名并装到 /Applications
+./scripts/release.sh 1.2.0 "改了什么"  # 发布新版本到 GitHub Releases，已安装的 PasteBox 会自动更新
 ```
 
 ## 自动粘贴权限

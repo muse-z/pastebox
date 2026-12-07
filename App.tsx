@@ -6,6 +6,7 @@ import type { WindowRef } from "nsh/desktop";
 import process from "process";
 import { cursorAndFrontApp, frontSource, openAccessibilitySettings, returnToApp, warmUp } from "./paste";
 import { placeAtCursor } from "./place";
+import { checkNow, pendingUpdate, restartToUpdate, startUpdateChecks } from "./updates";
 import {
   type Clip,
   type Settings,
@@ -738,6 +739,7 @@ const VIEWS: { key: Settings["view"]; label: string }[] = [
 function App() {
   load().then(() => startMonitor(500, async () => (ICONS_DIR ? frontSource(ICONS_DIR) : undefined)));
   warmUp();
+  startUpdateChecks();
 
   // However the panel closes (a choice, Escape, a click elsewhere), note what was selected and when.
   let wasShown = false;
@@ -769,6 +771,10 @@ function App() {
         { label: "暂停记录", checked: s.paused, onSelect: () => saveSettings({ paused: !s.paused }) },
         { label: "选择后自动粘贴", checked: s.autoPaste, onSelect: () => saveSettings({ autoPaste: !s.autoPaste }) },
         { label: "授予辅助功能权限…", onSelect: () => void openAccessibilitySettings() },
+        { type: "separator" },
+        pendingUpdate()
+          ? { label: `重启以更新到 ${pendingUpdate()}`, onSelect: restartToUpdate }
+          : { label: "检查更新…", onSelect: checkNow },
         { type: "separator" },
         { label: "清空历史（保留置顶）", onSelect: clearUnpinned },
         { type: "separator" },
