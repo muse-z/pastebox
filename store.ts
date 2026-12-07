@@ -16,10 +16,19 @@ export interface Clip {
   /** Last time it was copied or pasted again. */
   usedAt: number;
   pinned: boolean;
+  /** The collection the user put it in (a `Folder`'s id), if any. */
+  folder?: string;
+}
+
+/** A collection the user made, shown as a tab beside 全部 and 收藏. */
+export interface Folder {
+  id: string;
+  name: string;
 }
 
 const STORAGE_KEY = "pastebox.history.v1";
 const SETTINGS_KEY = "pastebox.settings.v1";
+const FOLDERS_KEY = "pastebox.folders.v1";
 export const MAX_ITEMS = 300;
 const MAX_TEXT = 100_000;
 
@@ -27,10 +36,18 @@ export interface Settings {
   paused: boolean;
   /** Paste into the front app after choosing (needs Accessibility permission). */
   autoPaste: boolean;
+  /** How the panel shows the clips: one line each, two lines with the time, or a grid of tiles. */
+  view: "compact" | "rich" | "grid";
 }
 
 export const history = signal<Clip[]>([]);
-export const settings = signal<Settings>({ paused: false, autoPaste: true });
+export const settings = signal<Settings>({ paused: false, autoPaste: true, view: "compact" });
+export const folders = signal<Folder[]>([]);
+
+/** Whether a clip is kept when history is trimmed or cleared: a favorite, or one in a collection. */
+function kept(c: Clip): boolean {
+  return c.pinned || c.folder !== undefined;
+}
 
 /** What this app itself last wrote, so the monitor does not record it as new. */
 let lastSeen = "";
@@ -58,6 +75,8 @@ export async function load(): Promise<void> {
     if (raw) history.set((JSON.parse(raw) as Clip[]).filter((c) => c.kind !== "image" || c.text.startsWith("file:")));
     const s = await Storage.getItem(SETTINGS_KEY);
     if (s) settings.set({ ...settings(), ...(JSON.parse(s) as Partial<Settings>) });
+    const f = await Storage.getItem(FOLDERS_KEY);
+    if (f) folders.set(JSON.parse(f) as Folder[]);
   } catch (e) {
     console.warn("PasteBox: could not load history", e);
   }
@@ -75,7 +94,7 @@ function save(): void {
     let json = JSON.stringify(keep);
     // Stay under Storage's 5 MB: drop the oldest unpinned items until it fits.
     while (json.length > 4_500_000 && keep.length > 0) {
-      const i = keep.map((c) => c.pinned).lastIndexOf(false);
+      const i = keep.map(kept).lastIndexOf(false);
       if (i < 0) break;
       keep.splice(i, 1);
       json = JSON.stringify(keep);
@@ -108,7 +127,7 @@ export function add(kind: ClipKind, text: string, size?: Clip["size"], hash?: st
   }
   // Trim the oldest unpinned items beyond the limit.
   while (next.length > MAX_ITEMS) {
-    const i = next.map((c) => c.pinned).lastIndexOf(false);
+    const i = next.map(kept).lastIndexOf(false);
     if (i < 0) break;
     dropImage(next.splice(i, 1)[0]);
   }
@@ -139,8 +158,38 @@ export function togglePin(id: string): void {
 }
 
 export function clearUnpinned(): void {
-  history().filter((c) => !c.pinned).forEach(dropImage);
-  history.set(history().filter((c) => c.pinned));
+  history().filter((c) => !kept(c)).forEach(dropImage);
+  history.set(history().filter(kept));
+  save();
+}
+
+function saveFolders(): void {
+  Storage.setItem(FOLDERS_KEY, JSON.stringify(folders())).catch(() => {});
+}
+
+/** Makes a collection and returns its id; an empty name makes none. */
+export function addFolder(name: string): string | undefined {
+  const n = name.trim().slice(0, 20);
+  if (!n) return undefined;
+  const same = folders().find((f) => f.name === n);
+  if (same) return same.id;
+  const id = newId();
+  folders.set([...folders(), { id, name: n }]);
+  saveFolders();
+  return id;
+}
+
+/** Removes a collection; its clips stay in the history. */
+export function removeFolder(id: string): void {
+  folders.set(folders().filter((f) => f.id !== id));
+  saveFolders();
+  history.set(history().map((c) => (c.folder === id ? { ...c, folder: undefined } : c)));
+  save();
+}
+
+/** Puts a clip in a collection, or takes it out (`undefined`). */
+export function setFolder(clipId: string, folder: string | undefined): void {
+  history.set(history().map((c) => (c.id === clipId ? { ...c, folder } : c)));
   save();
 }
 
@@ -231,14 +280,15 @@ export function startMonitor(intervalMs = 500): () => void {
 }
 
 export const query = signal("");
-export const filter = signal<"all" | "pinned" | ClipKind>("all");
+/** The tab shown: everything, the favorites, or a collection's id. */
+export const filter = signal<string>("all");
 
 export const visible = computed(() => {
   const q = query().trim().toLowerCase();
   const f = filter();
   let list = history();
   if (f === "pinned") list = list.filter((c) => c.pinned);
-  else if (f !== "all") list = list.filter((c) => c.kind === f);
+  else if (f !== "all") list = list.filter((c) => c.folder === f);
   if (q) list = list.filter((c) => c.kind !== "image" && c.text.toLowerCase().includes(q));
   // Pinned first, then most recent.
   return [...list.filter((c) => c.pinned), ...list.filter((c) => !c.pinned)];

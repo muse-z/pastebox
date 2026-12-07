@@ -1,15 +1,21 @@
-import { Image, List, Text, View, computed, effect, keymap, mount, signal, untracked } from "nsh";
-import type { ListRef } from "nsh";
+import { Image, List, Scroll, Text, View, computed, effect, keymap, mount, signal, token, untracked } from "nsh";
+import type { ListRef, Tokens } from "nsh";
+import { Input } from "nsh/base";
 import { Application, GlobalShortcut, Menu, Tray, Window, displays } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
 import { cursorAndFrontApp, openAccessibilitySettings, returnToApp, warmUp } from "./paste";
 import { placeAtCursor } from "./place";
 import {
   type Clip,
+  type Settings,
   type ClipKind,
   clearUnpinned,
   copyToClipboard,
+  addFolder,
   filter,
+  folders,
+  removeFolder,
+  setFolder,
   history,
   load,
   remove,
@@ -20,7 +26,7 @@ import {
   visible,
 } from "./store";
 
-const HOTKEY = "mod+shift+v";
+const HOTKEY = "mod+shift+b";
 
 const shown = signal(false);
 const selected = signal(0);
@@ -39,26 +45,39 @@ const RESTORE_SELECTION_MS = 60_000;
 /** What was selected when the panel last closed. */
 let lastClose: { at: number; id: string | undefined; filter: ReturnType<typeof filter> } | null = null;
 
-const KIND_LABEL: Record<ClipKind, string> = {
-  text: "文本",
-  link: "链接",
-  color: "颜色",
-  code: "代码",
-  file: "文件",
-  image: "图片",
-};
-
-const FILTERS: { key: "all" | "pinned" | ClipKind; label: string }[] = [
+/** The tabs: everything, the favorites, then the user's collections. */
+const tabs = computed(() => [
   { key: "all", label: "全部" },
-  { key: "pinned", label: "置顶" },
-  { key: "text", label: "文本" },
-  { key: "link", label: "链接" },
-  { key: "code", label: "代码" },
-  { key: "image", label: "图片" },
-  { key: "file", label: "文件" },
-];
+  { key: "pinned", label: "收藏" },
+  ...folders().map((f) => ({ key: f.id, label: f.name })),
+]);
+/** Whether the name of a new collection is being typed (the + button). */
+const naming = signal(false);
+let newName = "";
 
-const PANEL = { width: 760, height: 480 };
+/** Shows the tab `delta` places from the current one (the left and right arrows). */
+function moveTab(delta: number): void {
+  const list = tabs();
+  const i = Math.max(0, list.findIndex((t) => t.key === filter()));
+  filter.set(list[(i + delta + list.length) % list.length].key);
+}
+
+/** Makes the collection whose name was typed, and shows it. */
+function commitFolder(): void {
+  if (!naming()) return;
+  naming.set(false);
+  const id = addFolder(newName);
+  newName = "";
+  if (id) filter.set(id);
+  focusPanel();
+}
+
+const PANEL = { width: 320, height: 480 };
+/** A card's inner width: the panel without the list's padding and the card's border. */
+const CARD_WIDTH = PANEL.width - 24 - 4;
+/** The title bar and the list's padding, in points: the bubble is placed by them. */
+const HEADER_HEIGHT = 44;
+const LIST_PAD = 4;
 /** Where the panel's top left corner goes when it opens (screen points, top-left origin). */
 const panelOrigin = signal<{ x: number; y: number } | null>(null);
 let panelRef: WindowRef | undefined;
@@ -73,7 +92,8 @@ async function togglePanel(): Promise<void> {
     return;
   }
   const restore = lastClose && Date.now() - lastClose.at < RESTORE_SELECTION_MS ? lastClose : null;
-  filter.set(restore ? restore.filter : "all");
+  naming.set(false);
+  filter.set(restore && tabs().some((t) => t.key === restore.filter) ? restore.filter : "all");
   const i = restore?.id ? visible().findIndex((c) => c.id === restore.id) : -1;
   select(Math.max(0, i));
   const { cursor, frontApp } = await cursorAndFrontApp();
@@ -83,10 +103,12 @@ async function togglePanel(): Promise<void> {
   // The window may be reused rather than made anew: move it there too.
   const o = panelOrigin();
   if (o) panelRef?.setBounds({ origin: o, animated: false });
+  panelAt.set(o);
   focusPanel();
   console.info(`PasteBox: cursor ${JSON.stringify(cursor)} → panel at ${JSON.stringify(o)}`);
   setTimeout(() => {
     const b = panelRef?.state()?.bounds;
+    if (b) panelAt.set(b.origin);
     if (b) console.info(`PasteBox: panel shown at ${JSON.stringify(b.origin)}`);
   }, 500);
 }
@@ -147,118 +169,266 @@ function title(clip: Clip): string {
   return clip.text.trim().replace(/\s+/g, " ").slice(0, 200);
 }
 
-function KindBadge(props: { kind: ClipKind }) {
+/** Lucide icons (the design system's only icon family), drawn as template images tinted with a token. */
+const ICONS = {
+  pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+  clipboard:
+    '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+  text: '<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>',
+  star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
+  list: '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>',
+  grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  image:
+    '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+} as const;
+
+function kindIcon(kind: ClipKind): keyof typeof ICONS {
+  return kind === "file" ? "file" : kind === "link" ? "link" : kind === "code" ? "code" : kind === "image" ? "image" : "text";
+}
+
+function Icon(props: { name: keyof typeof ICONS; size: number; color: keyof Tokens }) {
+  const src = () =>
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[props.name]}</svg>`,
+    );
+  return <Image src={src()} style={{ width: props.size, height: props.size, tintColor: token(props.color) as string }} />;
+}
+
+/** How wide a clip's text is, in Chinese characters (Latin letters count about half). */
+function textWidth(text: string): number {
+  let w = 0;
+  for (const ch of text) w += ch.charCodeAt(0) > 0x2e7f ? 1 : 0.55;
+  return w;
+}
+
+const view = () => settings().view;
+/** A grid tile's height with the gap under it, and how many tiles a row has. */
+const TILE_HEIGHT = 124;
+const GRID_COLUMNS = 2;
+
+/** Whether a clip's text does not fit its card in the current view (the bubble shows it then). */
+function overflows(clip: Clip): boolean {
+  const t = clip.text.trim();
+  const lines = t.split("\n").length;
+  if (view() === "compact") return lines > 1 || textWidth(t) > 18;
+  if (view() === "rich") return lines > 2 || textWidth(t) > 30;
+  return lines > 4 || textWidth(t) > 30;
+}
+
+/** A card's height with the gap under it: the bubble is placed by the cards above the selected one. */
+function rowHeight(clip: Clip): number {
+  if (clip.kind === "image") return 8 + 4 + imageHeight(clip);
+  return view() === "rich" ? 8 + 4 + 24 + 16 + 44 : 8 + 4 + 24 + 22 + 6 + 18;
+}
+
+/** How far down the list the selected clip's card starts. */
+function selectedTop(): number {
+  if (view() === "grid") return Math.floor(selected() / GRID_COLUMNS) * TILE_HEIGHT;
+  return visible().slice(0, selected()).reduce((sum, c) => sum + rowHeight(c), 0);
+}
+
+/** The clock time of today's clips, the date of older ones. */
+function clockTime(ts: number): string {
+  const d = new Date(ts);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return new Date().toDateString() === d.toDateString()
+    ? `${two(d.getHours())}:${two(d.getMinutes())}`
+    : `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+/** How tall a picture's card is: the picture fills the card's width, within limits. */
+function imageHeight(clip: Clip): number {
+  const size = clip.size;
+  if (!size?.width || !size.height) return 120;
+  return Math.round(Math.max(72, Math.min(200, (CARD_WIDTH * size.height) / size.width)));
+}
+
+/** The clip's kind as a small app-like icon: white on the kind's color. */
+function KindIcon(props: { kind: ClipKind; size: number }) {
   return (
-    <View class="rounded px-1.5 py-0.5 bg-muted">
-      <Text class="text-[10px] text-muted-foreground">{KIND_LABEL[props.kind]}</Text>
+    <View
+      class="items-center justify-center rounded-md"
+      style={{ width: props.size, height: props.size, backgroundColor: token(`kind-${props.kind}` as keyof Tokens) as string }}
+    >
+      <Icon name={kindIcon(props.kind)} size={Math.round(props.size * 0.6)} color="primary-foreground" />
     </View>
   );
 }
 
+/** What a card says under its content. */
+function footnote(clip: Clip): string {
+  if (clip.kind === "image") return `${clip.size?.width ?? "?"} × ${clip.size?.height ?? "?"}`;
+  if (clip.kind === "file") return `${clip.text.split("\n").length} 个文件`;
+  return `${clip.text.length} 个字符`;
+}
+
+const CARD = "flex-1 rounded-(--radius) border-2 bg-card px-3 py-3 gap-1.5";
+const CARD_RICH = "flex-1 flex-row items-center gap-3 rounded-(--radius) border-2 bg-card px-3 py-3";
+const CARD_TILE = "flex-1 rounded-(--radius) border-2 bg-card p-2.5 gap-1.5";
+
 function Row(props: { item: () => Clip; index: () => number; list: () => ListRef | undefined }) {
   const active = () => props.index() === selected();
+  const clip = () => props.item();
   return (
     <View
       onPress={() => {
-        if (active()) void choose(props.item());
+        if (active()) void choose(clip());
         else select(props.index());
       }}
       onContextMenu={(e) => {
         select(props.index());
         void Menu.popup(
           [
-            { label: "粘贴", onSelect: () => void choose(props.item(), true) },
-            { label: "仅复制", onSelect: () => void choose(props.item(), false) },
-            { label: props.item().pinned ? "取消置顶" : "置顶", onSelect: () => togglePin(props.item().id) },
-            { type: "separator" },
-            { label: "删除", onSelect: () => remove(props.item().id) },
+            { label: "粘贴", onSelect: () => void choose(clip(), true) },
+            { label: "仅复制", onSelect: () => void choose(clip(), false) },
+            { label: clip().pinned ? "取消收藏" : "收藏", onSelect: () => togglePin(clip().id) },
+            ...folders().map((f) => ({
+              label: `放入「${f.name}」`,
+              checked: clip().folder === f.id,
+              onSelect: () => setFolder(clip().id, clip().folder === f.id ? undefined : f.id),
+            })),
+            { type: "separator" as const },
+            { label: "删除", onSelect: () => remove(clip().id) },
           ],
           e.pagePosition,
         );
       }}
-      class={active() ? "flex-row items-center gap-2 mx-2 px-2.5 py-2 rounded-md bg-primary" : "flex-row items-center gap-2 mx-2 px-2.5 py-2 rounded-md"}
+      class={view() === "grid" ? "flex-1 px-1 pb-2" : "px-3 pb-2"}
+      style={{ height: view() === "grid" ? TILE_HEIGHT : rowHeight(clip()) }}
     >
-      <Text class={active() ? "w-4 text-xs text-primary-foreground/70" : "w-4 text-xs text-muted-foreground"}>
-        {props.index() < 9 ? String(props.index() + 1) : ""}
-      </Text>
-      {props.item().kind === "color" ? (
-        <View class="w-3.5 h-3.5 rounded-sm border border-border" style={{ backgroundColor: props.item().text.trim() }} />
-      ) : null}
-      {props.item().kind === "image" ? (
-        <Image src={props.item().text} class="w-6 h-6 rounded-sm" style={{ objectFit: "cover" }} />
-      ) : null}
-      <Text class={active() ? "flex-1 line-clamp-1 text-sm text-primary-foreground" : "flex-1 line-clamp-1 text-sm text-foreground"}>
-        {title(props.item())}
-      </Text>
-      {props.item().pinned ? <Text class={active() ? "text-xs text-primary-foreground" : "text-xs text-amber-500"}>★</Text> : null}
-    </View>
-  );
-}
-
-function Preview() {
-  return (
-    <View class="flex-1 p-4 gap-3">
-      {current() ? (
-        <>
-          <View class="flex-row items-center gap-2">
-            <KindBadge kind={current()!.kind} />
-            <Text class="text-xs text-muted-foreground">{relTime(current()!.usedAt)}</Text>
-            <View class="flex-1" />
-            <Text class="text-xs text-muted-foreground">
-              {current()!.kind === "image" ? "" : `${current()!.text.length} 字符`}
+      {clip().kind === "image" ? (
+        <View
+          class={
+            active()
+              ? "flex-1 rounded-(--radius) border-2 overflow-hidden bg-card border-primary"
+              : "flex-1 rounded-(--radius) border-2 overflow-hidden bg-card border-card"
+          }
+        >
+          <Image src={clip().text} class="flex-1" style={{ objectFit: "cover" }} />
+        </View>
+      ) : view() === "rich" ? (
+        <View class={active() ? `${CARD_RICH} border-primary` : `${CARD_RICH} border-card`}>
+          <KindIcon kind={clip().kind} size={28} />
+          <View class="flex-1">
+            <View class="h-4 flex-row items-center justify-end gap-1">
+              {clip().pinned ? <Icon name="star" size={11} color="warning" /> : null}
+              <Text class="text-[11px] leading-4 text-tertiary">{clockTime(clip().usedAt)}</Text>
+            </View>
+            <Text class="h-11 text-sm leading-[22px] text-foreground" style={{ numberOfLines: 2 }}>
+              {clip().kind === "file" ? title(clip()) : clip().text.trim().slice(0, 300)}
             </Text>
           </View>
-          <View class="flex-1 rounded-lg border border-border bg-background p-3 overflow-hidden">
-            {current()!.kind === "image" ? (
-              <Image src={current()!.text} class="flex-1" style={{ objectFit: "contain" }} />
-            ) : current()!.kind === "color" ? (
-              <View class="flex-1 gap-3">
-                <View class="flex-1 rounded-md" style={{ backgroundColor: current()!.text.trim() }} />
-                <Text class="text-base font-mono text-foreground">{current()!.text.trim()}</Text>
-              </View>
-            ) : (
-              <Text
-                class={current()!.kind === "code" ? "text-xs font-mono text-foreground" : "text-sm text-foreground"}
-                style={{ numberOfLines: 24 }}
-              >
-                {current()!.kind === "file"
-                  ? current()!.text.split("\n").map((u) => decodeURIComponent(u.replace(/^file:\/\//, ""))).join("\n")
-                  : current()!.text.slice(0, 5000)}
-              </Text>
-            )}
-          </View>
-          <View class="flex-row gap-2">
-            <ActionButton label="粘贴 ↩" primary onPress={() => void choose(current(), true)} />
-            <ActionButton label="复制 ⌘C" onPress={() => void choose(current(), false)} />
-            <ActionButton label={current()!.pinned ? "取消置顶 ⌘P" : "置顶 ⌘P"} onPress={() => togglePin(current()!.id)} />
-            <View class="flex-1" />
-            <ActionButton label="删除 ⌘⌫" onPress={() => remove(current()!.id)} />
-          </View>
-        </>
-      ) : (
-        <View class="flex-1 items-center justify-center gap-2">
-          <Text class="text-4xl">📋</Text>
-          <Text class="text-sm text-muted-foreground">
-            {history().length === 0 ? "复制点什么，它会出现在这里" : "没有匹配的记录"}
-          </Text>
         </View>
+      ) : view() === "grid" ? (
+        <View class={active() ? `${CARD_TILE} border-primary` : `${CARD_TILE} border-card`}>
+          {clip().kind === "color" ? (
+            <View class="flex-1 rounded-lg border border-border" style={{ backgroundColor: clip().text.trim() }} />
+          ) : (
+            <Text class="flex-1 text-[13px] leading-5 text-foreground" style={{ numberOfLines: 4 }}>
+              {clip().kind === "file" ? title(clip()) : clip().text.trim().slice(0, 300)}
+            </Text>
+          )}
+          <View class="h-4 flex-row items-center gap-1">
+            <KindIcon kind={clip().kind} size={13} />
+            <Text class="text-[11px] leading-4 text-tertiary">{clockTime(clip().usedAt)}</Text>
+            {clip().pinned ? <Icon name="star" size={11} color="warning" /> : null}
+          </View>
+        </View>
+      ) : (
+      <View class={active() ? `${CARD} border-primary` : `${CARD} border-card`}>
+        {clip().kind === "color" ? (
+          <View class="h-[22px] flex-row items-center gap-2">
+            <View class="w-4 h-4 rounded-full border border-border" style={{ backgroundColor: clip().text.trim() }} />
+            <Text class="text-sm leading-[22px] font-mono text-foreground">{clip().text.trim()}</Text>
+          </View>
+        ) : (
+          <Text class="h-[22px] line-clamp-1 text-sm leading-[22px] text-foreground">{title(clip())}</Text>
+        )}
+        <View class="h-[18px] flex-row items-center gap-1.5">
+          <KindIcon kind={clip().kind} size={14} />
+          <Text class="text-xs leading-[18px] text-muted-foreground">{`${footnote(clip())} · ${relTime(clip().usedAt)}`}</Text>
+          {clip().pinned ? <Icon name="star" size={12} color="warning" /> : null}
+          <View class="flex-1" />
+          {props.index() < 9 ? (
+            <Text class="text-xs leading-[18px] text-tertiary">{`⌘${props.index() + 1}`}</Text>
+          ) : null}
+        </View>
+      </View>
       )}
     </View>
   );
 }
 
-function ActionButton(props: { label: string; primary?: boolean; onPress: () => void }) {
+/** The preview bubble beside the panel: the selected clip in full, when its row cannot show it (a picture, long text). */
+const BUBBLE_WIDTH = 360;
+/** Where the list is scrolled to, to put the bubble at the selected row. */
+const scrollY = signal(0);
+/** Where the panel is on the screen (kept as it opens; `null` until then). */
+const panelAt = signal<{ x: number; y: number } | null>(null);
+let bubbleRef: WindowRef | undefined;
+
+/** Whether a clip's row leaves something out that the bubble shows. */
+function needsBubble(clip: Clip | undefined): boolean {
+  if (!clip) return false;
+  if (clip.kind === "image") return true;
+  if (clip.kind === "color") return false;
+  if (clip.kind === "file") return clip.text.includes("\n");
+  return overflows(clip);
+}
+
+const bubbleOpen = computed(() => shown() && panelAt() !== null && needsBubble(current()));
+
+/** The bubble's top left corner: left of the panel (right when the display ends there), level with the selected row. */
+const bubbleOrigin = computed(() => {
+  const p = panelAt() ?? { x: 0, y: 0 };
+  const rowTop = HEADER_HEIGHT + LIST_PAD + selectedTop() - scrollY();
+  const y = p.y + Math.max(HEADER_HEIGHT, Math.min(PANEL.height - 80, rowTop));
+  const d = displays().find(
+    (d) => p.x >= d.bounds.origin.x && p.x < d.bounds.origin.x + d.bounds.size.width,
+  );
+  const left = d ? d.visibleBounds.origin.x : -Infinity;
+  const x = p.x - 8 - BUBBLE_WIDTH >= left ? p.x - 8 - BUBBLE_WIDTH : p.x + PANEL.width + 8;
+  return { x, y };
+});
+
+function Bubble() {
+  const clip = () => current();
+  const imageHeight = () => {
+    const size = clip()?.size;
+    const w = BUBBLE_WIDTH - 24;
+    if (!size?.width || !size.height) return 200;
+    return Math.round(Math.max(60, Math.min(320, (w * size.height) / size.width)));
+  };
   return (
-    <View
-      role="button"
-      onPress={props.onPress}
-      class={
-        props.primary
-          ? "rounded-md px-3 py-1.5 bg-primary active:bg-primary/80"
-          : "rounded-md px-3 py-1.5 bg-muted active:bg-muted/70"
-      }
-    >
-      <Text class={props.primary ? "text-xs text-primary-foreground" : "text-xs text-foreground"}>{props.label}</Text>
+    <View class="w-[360px] rounded-(--radius) border border-border bg-card p-3 gap-2">
+      {clip()?.kind === "image" ? (
+        <Image src={clip()!.text} class="rounded-(--radius)" style={{ height: imageHeight(), objectFit: "contain" }} />
+      ) : (
+        <Text
+          class={
+            clip()?.kind === "code"
+              ? "text-xs leading-[18px] font-mono text-foreground"
+              : "text-sm leading-[22px] text-foreground"
+          }
+          style={{ numberOfLines: 14 }}
+        >
+          {clip()?.kind === "file"
+            ? clip()!.text.split("\n").map((u) => decodeURIComponent(u.replace(/^file:\/\//, ""))).join("\n")
+            : (clip()?.text.trim().slice(0, 3000) ?? "")}
+        </Text>
+      )}
+      {/* The clip's kind (a small icon), when it was used, and its size */}
+      <View class="flex-row items-center gap-1.5">
+        <KindIcon kind={clip()?.kind ?? "text"} size={16} />
+        <Text class="text-xs leading-[18px] text-muted-foreground">{clip() ? relTime(clip()!.usedAt) : ""}</Text>
+        <View class="flex-1" />
+        <Text class="text-xs leading-[18px] text-muted-foreground">{clip() ? footnote(clip()!) : ""}</Text>
+      </View>
     </View>
   );
 }
@@ -293,77 +463,171 @@ function Panel() {
     setTimeout(() => list?.scrollToIndex({ index: i, animated: false, viewPosition: 0.5 }), 0);
   });
 
+  // The arrows repeat while held. While a collection's name is typed, the keys belong to the input.
   keymap.bind(
     {
-      up: () => move(-1),
-      down: () => move(1),
-      pageup: () => move(-8),
-      pagedown: () => move(8),
-      enter: () => void choose(current(), true),
-      "mod+enter": () => void choose(current(), false),
-      "mod+c": () => void choose(current(), false),
-      "mod+p": () => current() && togglePin(current()!.id),
-      "mod+backspace": () => current() && remove(current()!.id),
-      tab: () => {
-        const i = FILTERS.findIndex((f) => f.key === filter());
-        filter.set(FILTERS[(i + 1) % FILTERS.length].key);
-      },
-      escape: dismiss,
+      up: () => !naming() && move(-1),
+      down: () => !naming() && move(1),
+      left: () => !naming() && moveTab(-1),
+      right: () => !naming() && moveTab(1),
+    },
+    { when: "always", repeat: true },
+  );
+  keymap.bind(
+    {
+      pageup: () => !naming() && move(-8),
+      pagedown: () => !naming() && move(8),
+      enter: () => (naming() ? commitFolder() : void choose(current(), true)),
+      "mod+enter": () => !naming() && void choose(current(), false),
+      "mod+c": () => !naming() && void choose(current(), false),
+      "mod+p": () => !naming() && current() && togglePin(current()!.id),
+      "mod+backspace": () => !naming() && current() && remove(current()!.id),
+      tab: () => !naming() && moveTab(1),
+      escape: () => (naming() ? (naming.set(false), focusPanel()) : dismiss()),
       ...Object.fromEntries(
-        [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`mod+${n}`, () => void choose(visible()[n - 1], true)]),
+        [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`mod+${n}`, () => !naming() && void choose(visible()[n - 1], true)]),
       ),
     },
     { when: "always" },
   );
 
   return (
-    <View class="flex-1 bg-background/80">
-      {/* Header: drag area and filters, starting after the window controls (traffic lights) */}
-      <View class="pl-[76px] pr-3 pt-2.5 pb-2" desktop={{ windowDrag: true }}>
-        <View class="flex-row gap-1.5">
-          {FILTERS.map((f) => (
-            <View
-              onPress={() => filter.set(f.key)}
-              class={filter() === f.key ? "rounded-full px-2.5 py-0.5 bg-primary" : "rounded-full px-2.5 py-0.5 bg-muted"}
-            >
-              <Text class={filter() === f.key ? "text-xs text-primary-foreground" : "text-xs text-muted-foreground"}>
-                {f.label}
-              </Text>
-            </View>
-          ))}
-          <View class="flex-1" />
-          <Text class="text-xs text-muted-foreground self-center">{`${visible().length} / ${history().length}`}</Text>
+    <View class="flex-1 bg-background">
+      {/* Title bar: the tabs after the window controls, and + to make a collection */}
+      <View class="h-11 flex-row items-center pl-[76px] pr-2" desktop={{ windowDrag: true }}>
+        {naming() ? (
+          <Input
+            autoFocus
+            placeholder="收藏夹名称，回车确定"
+            onChange={(e) => (newName = e.value)}
+            onSubmit={commitFolder}
+            onBlur={() => naming.set(false)}
+            class="flex-1 h-7 rounded-full px-3 bg-accent text-[13px] text-foreground placeholder:text-muted-foreground"
+          />
+        ) : (
+          <Scroll horizontal class="flex-1" contentClass="flex-row items-center gap-0.5">
+            {tabs().map((t) => (
+              <View
+                onPress={() => filter.set(t.key)}
+                onContextMenu={(e) => {
+                  if (t.key === "all" || t.key === "pinned") return;
+                  void Menu.popup(
+                    [
+                      {
+                        label: `删除收藏夹「${t.label}」`,
+                        onSelect: () => {
+                          if (filter() === t.key) filter.set("all");
+                          removeFolder(t.key);
+                        },
+                      },
+                    ],
+                    e.pagePosition,
+                  );
+                }}
+                class={
+                  filter() === t.key
+                    ? "h-7 justify-center rounded-full px-2.5 bg-accent"
+                    : "h-7 justify-center rounded-full px-2.5 hover:bg-accent"
+                }
+              >
+                <Text
+                  class={
+                    filter() === t.key
+                      ? "text-[13px] leading-[18px] font-medium text-foreground"
+                      : "text-[13px] leading-[18px] text-muted-foreground"
+                  }
+                >
+                  {t.label}
+                </Text>
+              </View>
+            ))}
+          </Scroll>
+        )}
+        <View
+          role="button"
+          testID="new-folder"
+          tooltip="新建收藏夹"
+          onPress={() => {
+            newName = "";
+            naming.set(!naming());
+          }}
+          class="w-7 h-7 ml-1 items-center justify-center rounded-full hover:bg-accent"
+        >
+          <Icon name="plus" size={15} color="muted-foreground" />
         </View>
       </View>
-      <View class="h-px bg-border" />
-      {/* Body: list and preview */}
-      <View class="flex-1 flex-row">
-        <View class="w-[300px] border-r border-border">
+      {visible().length > 0 ? (
+        view() === "grid" ? (
           <List
             each={visible()}
             keyExtractor={(c) => c.id}
             ref={(r) => (list = r)}
-            contentClass="py-2 gap-0.5"
+            onScroll={(e) => scrollY.set(e.offset.y)}
+            numColumns={GRID_COLUMNS}
+            contentClass="py-1 px-2"
             class="flex-1"
           >
             {(item, index) => <Row item={item} index={index} list={() => list} />}
           </List>
+        ) : (
+          <List
+            each={visible()}
+            keyExtractor={(c) => c.id}
+            ref={(r) => (list = r)}
+            onScroll={(e) => scrollY.set(e.offset.y)}
+            contentClass="py-1"
+            class="flex-1"
+          >
+            {(item, index) => <Row item={item} index={index} list={() => list} />}
+          </List>
+        )
+      ) : (
+        <View class="flex-1 items-center justify-center gap-3">
+          <Text class="text-2xl text-tertiary">(｡･ω･｡)</Text>
+          <Text class="text-sm leading-[22px] text-muted-foreground">
+            {history().length === 0 ? "复制点什么，它会出现在这里" : "这里还没有内容"}
+          </Text>
         </View>
-        <Preview />
-      </View>
-      <View class="h-px bg-border" />
-      <View class="flex-row px-3 py-1.5 gap-4">
-        <Text class="text-[11px] text-muted-foreground">↑↓ 选择</Text>
-        <Text class="text-[11px] text-muted-foreground">↩ 粘贴</Text>
-        <Text class="text-[11px] text-muted-foreground">⌘1-9 快速粘贴</Text>
-        <Text class="text-[11px] text-muted-foreground">⇥ 切换分类</Text>
-        <Text class="text-[11px] text-muted-foreground">esc 关闭</Text>
-        <View class="flex-1" />
-        {settings().paused ? <Text class="text-[11px] text-amber-500">已暂停记录</Text> : null}
+      )}
+      {/* Bottom bar: the view switch, and how many clips there are */}
+      <View class="h-9 flex-row items-center px-2">
+        <View
+          role="button"
+          testID="view-switch"
+          tooltip="切换视图"
+          onPress={(e) =>
+            void Menu.popup(
+              VIEWS.map((v) => ({
+                label: v.label,
+                checked: view() === v.key,
+                onSelect: () => {
+                  scrollY.set(0);
+                  saveSettings({ view: v.key });
+                },
+              })),
+              e.pagePosition,
+            )
+          }
+          class="w-7 h-7 items-center justify-center rounded-full hover:bg-accent"
+        >
+          <Icon name={view() === "grid" ? "grid" : "list"} size={15} color="muted-foreground" />
+        </View>
+        <View class="flex-1 items-center">
+          <Text class="text-xs leading-[18px] text-muted-foreground">
+            {settings().paused ? `已暂停 · ${visible().length.toLocaleString()} 个项目` : `${visible().length.toLocaleString()} 个项目`}
+          </Text>
+        </View>
+        <View class="w-7" />
       </View>
     </View>
   );
 }
+
+const VIEWS: { key: Settings["view"]; label: string }[] = [
+  { key: "compact", label: "简洁列表" },
+  { key: "rich", label: "丰富列表" },
+  { key: "grid", label: "网格视图" },
+];
 
 function App() {
   load().then(() => startMonitor());
@@ -407,7 +671,14 @@ function App() {
     });
   });
 
+  // Keep the bubble at the selected row as the selection moves and the list scrolls.
+  effect(() => {
+    const o = bubbleOrigin();
+    if (bubbleOpen()) bubbleRef?.setBounds({ origin: o, animated: false });
+  });
+
   return (
+    <>
     <Window
       id="panel"
       kind="panel"
@@ -436,6 +707,33 @@ function App() {
     >
       <Panel />
     </Window>
+    <Window
+      id="preview"
+      kind="panel"
+      title="预览"
+      parent="panel"
+      open={bubbleOpen()}
+      defaultPosition={untracked(bubbleOrigin)}
+      ref={(w) => {
+        bubbleRef = w;
+        w.setBounds({ origin: untracked(bubbleOrigin), animated: false });
+      }}
+      frame="none"
+      sizeToContent
+      transparent
+      backdrop="none"
+      level="floating"
+      workspaces="all"
+      taskbar={false}
+      resizable={false}
+      movable={false}
+      focusable={false}
+      activate={false}
+      closeOnBlur={false}
+    >
+      <Bubble />
+    </Window>
+    </>
   );
 }
 

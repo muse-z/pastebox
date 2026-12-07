@@ -1,0 +1,19 @@
+#!/bin/sh
+# Packages PasteBox, signs it with the local signing certificate and installs it to /Applications.
+# The certificate keeps the signature the same from build to build, so macOS keeps the
+# Accessibility permission (an ad hoc signature changes every build, and the permission is lost).
+set -e
+cd "$(dirname "$0")/.."
+IDENTITY="PasteBox Local Signing"
+KEYCHAIN="$HOME/Library/Keychains/pastebox-signing.keychain-db"
+nsh package --target macos
+if [ -f "$KEYCHAIN" ]; then
+  security unlock-keychain -p "" "$KEYCHAIN"
+  codesign --force --deep -s "$IDENTITY" --keychain "$KEYCHAIN" .nsh/out/PasteBox.app
+else
+  echo "warning: $KEYCHAIN not found; the app stays ad hoc signed and will need the Accessibility permission again" >&2
+fi
+pkill -f "PasteBox.app/Contents/MacOS" || true
+rm -rf /Applications/PasteBox.app
+cp -R .nsh/out/PasteBox.app /Applications/
+open /Applications/PasteBox.app

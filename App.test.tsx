@@ -41,3 +41,23 @@ test("recognizes copied image files", () => {
   if (!isImageFile("file:///tmp/a/b.JPG") || !isImageFile("file:///x.png")) throw new Error("image files not recognized");
   if (isImageFile("file:///x.pdf") || isImageFile("file:///dir")) throw new Error("non-image recognized as image");
 });
+
+import { add, addFolder, filter, folders, history, removeFolder, setFolder, visible, clearUnpinned } from "./store";
+
+test("a collection holds the clips put in it, and keeps them when history is cleared", () => {
+  add("text", "keep me");
+  add("text", "drop me");
+  const id = addFolder("  工作  ")!;
+  expect(folders().map((f) => f.name)).toEqual(["工作"]);
+  expect(addFolder("工作")).toBe(id);
+  expect(addFolder("   ")).toBe(undefined);
+  setFolder(history().find((c) => c.text === "keep me")!.id, id);
+  filter.set(id);
+  expect(visible().map((c) => c.text)).toEqual(["keep me"]);
+  clearUnpinned();
+  expect(history().map((c) => c.text)).toEqual(["keep me"]);
+  removeFolder(id);
+  expect(folders()).toEqual([]);
+  expect(history()[0].folder).toBe(undefined);
+  filter.set("all");
+});
