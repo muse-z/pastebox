@@ -200,6 +200,7 @@ nsh test                   # 测试
 | `updates.ts` | 从 GitHub Releases 检查和安装更新 |
 | `place.ts` | 面板出现在鼠标旁的位置计算 |
 | `scripts/check-helper.mjs` | 按 App 实际拼出的样子运行一遍小助手脚本，打包前检查它没有语法错误 |
+| `assets/icon.svg` | App 图标的源文件；`assets/icon.png` 是渲染好的 1024×1024 图 |
 
 **签名和密钥**：这两样只在发布者的机器上，不在仓库里。
 

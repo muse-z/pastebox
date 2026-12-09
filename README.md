@@ -200,6 +200,7 @@ nsh test                   # tests
 | `updates.ts` | Checking for and installing updates from GitHub Releases |
 | `place.ts` | Where the panel opens next to the pointer |
 | `scripts/check-helper.mjs` | Runs the helper script as the app builds it, so a syntax error fails before packaging |
+| `assets/icon.svg` | The app icon's source; `assets/icon.png` is it rendered at 1024×1024 |
 
 **Signing and keys.** Both stay on the publisher's Mac, never in the repository.
 

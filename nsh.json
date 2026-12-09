@@ -3,6 +3,7 @@
   "id": "dev.local.pastebox",
   "version": "1.1.1",
   "build": 5,
+  "icon": "assets/icon.png",
   "singleInstance": true,
   "updater": {
     "github": "muse-z/pastebox",
