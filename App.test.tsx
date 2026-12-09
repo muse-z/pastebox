@@ -42,7 +42,7 @@ test("recognizes copied image files", () => {
   if (isImageFile("file:///x.pdf") || isImageFile("file:///dir")) throw new Error("non-image recognized as image");
 });
 
-import { add, addFolder, filter, folders, history, removeFolder, setFolder, visible, clearUnpinned } from "./store";
+import { add, addFolder, clearUnpinned, filter, folders, history, removeFolder, setFolder, visible } from "./store";
 
 test("a collection holds the clips put in it, and keeps them when history is cleared", () => {
   add("text", "keep me");
@@ -71,4 +71,93 @@ test("copies from password managers, or marked concealed, are private", () => {
   expect(isPrivate("dev.herdr.app", true)).toBe(true);
   expect(isPrivate("dev.herdr.app", false)).toBe(false);
   expect(isPrivate(undefined, false)).toBe(false);
+});
+
+import {
+  addSnippet,
+  matches,
+  moveInFolder,
+  plainText,
+  prune,
+  remove,
+  saveSettings,
+  setText,
+  setTitle,
+  settings,
+  undoRemove,
+} from "./store";
+
+test("a search needs every word, in any order", () => {
+  history.set([]);
+  add("text", "上海项目的年度预算");
+  add("text", "上海项目进度");
+  const [budget, progress] = [history()[1], history()[0]];
+  expect(matches(budget, "预算 上海")).toBe(true);
+  expect(matches(progress, "预算 上海")).toBe(false);
+  setTitle(progress.id, "周报开头");
+  expect(matches(history().find((c) => c.id === progress.id)!, "周报")).toBe(true);
+});
+
+test("deleting can be undone, back in place", () => {
+  history.set([]);
+  add("text", "a");
+  add("text", "b");
+  add("text", "c");
+  const ids = history().map((c) => c.id);
+  remove([ids[0], ids[2]]);
+  expect(history().map((c) => c.text)).toEqual(["b"]);
+  expect(undoRemove()).toBe(2);
+  expect(history().map((c) => c.text)).toEqual(["c", "b", "a"]);
+  expect(undoRemove()).toBe(0);
+});
+
+test("titles, edited text and new snippets", () => {
+  history.set([]);
+  add("text", "hello");
+  const id = history()[0].id;
+  setTitle(id, "  问候  ");
+  expect(history()[0].title).toBe("问候");
+  setTitle(id, " ");
+  expect(history()[0].title).toBe(undefined);
+  setText(id, "https://example.com");
+  expect(history()[0].kind).toBe("link");
+  const folder = addFolder("模板")!;
+  const sid = addSnippet("已收到，我会在［时间］前回复", folder)!;
+  expect(history()[0].id).toBe(sid);
+  expect(history()[0].folder).toBe(folder);
+  removeFolder(folder);
+});
+
+test("a collection keeps the order the user gives it", () => {
+  history.set([]);
+  add("text", "one");
+  add("text", "two");
+  add("text", "three");
+  const folder = addFolder("顺序")!;
+  setFolder(history().map((c) => c.id), folder);
+  filter.set(folder);
+  const before = visible().map((c) => c.text);
+  moveInFolder(visible()[0].id, 1);
+  const after = visible().map((c) => c.text);
+  expect(after).toEqual([before[1], before[0], before[2]]);
+  filter.set("all");
+  removeFolder(folder);
+});
+
+test("old clips go with a retention, favorites stay", () => {
+  history.set([]);
+  add("text", "old");
+  add("text", "old favorite");
+  add("text", "new");
+  const long = Date.now() - 10 * 86_400_000;
+  history.set(history().map((c) => (c.text.startsWith("old") ? { ...c, usedAt: long, pinned: c.text === "old favorite" } : c)));
+  saveSettings({ retentionDays: 7 });
+  prune();
+  expect(history().map((c) => c.text).sort()).toEqual(["new", "old favorite"]);
+  saveSettings({ retentionDays: 0 });
+});
+
+test("plain text drops trailing spaces and blank lines around", () => {
+  expect(plainText("\n\n  第一行   \r\n第二行\t\n\n")).toBe("  第一行\n第二行");
+  expect(settings().openState).toBe("resetOnNew");
 });

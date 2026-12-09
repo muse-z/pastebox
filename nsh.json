@@ -36,9 +36,11 @@
         "${homeDir}"
       ],
       "write": [
-        "${dataDir}"
+        "${dataDir}",
+        "${homeDir}/Downloads"
       ]
-    }
+    },
+    "homeDir": true
   },
   "theme": {
     "cssVars": {

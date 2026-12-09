@@ -1,5 +1,5 @@
 import { Clipboard, Storage, computed, signal } from "nsh";
-import { deleteImage, hashBytes, imageDataUrl, isImageFile, saveImage, saveImageFile } from "./images";
+import { deleteImage, deleteUnusedImages, hashBytes, imageDataUrl, isImageFile, saveImage, saveImageFile } from "./images";
 
 export type ClipKind = "text" | "link" | "color" | "code" | "file" | "image";
 
@@ -20,6 +20,10 @@ export interface Clip {
   source?: { id: string; name: string };
   /** The collection the user put it in (a `Folder`'s id), if any. */
   folder?: string;
+  /** Where it stands in its collection (smaller first): the user orders a collection by hand. */
+  order?: number;
+  /** A name the user gave it, shown instead of the start of its text. */
+  title?: string;
 }
 
 /** A collection the user made, shown as a tab beside 全部 and 收藏. */
@@ -44,10 +48,28 @@ export interface Settings {
   opacity: number;
   /** The row of key hints above the bottom bar (a guide for new users; it can be hidden). */
   showHints: boolean;
+  /** Paste as plain text by default (⌥↩ does the other). */
+  pastePlain: boolean;
+  /** Apps whose copies are not recorded, added by the user. */
+  ignoredApps: { id: string; name: string }[];
+  /** Clips older than this many days (by last use) go away by themselves; 0 keeps them. Favorites and collections stay. */
+  retentionDays: number;
+  /** What the panel shows when it opens: as it was left, the top when something new was copied, or always the top. */
+  openState: "keep" | "resetOnNew" | "reset";
 }
 
 export const history = signal<Clip[]>([]);
-export const settings = signal<Settings>({ paused: false, autoPaste: true, view: "compact", opacity: 1, showHints: true });
+export const settings = signal<Settings>({
+  paused: false,
+  autoPaste: true,
+  view: "compact",
+  opacity: 1,
+  showHints: true,
+  pastePlain: false,
+  ignoredApps: [],
+  retentionDays: 0,
+  openState: "resetOnNew",
+});
 export const folders = signal<Folder[]>([]);
 
 /** Whether a clip is kept when history is trimmed or cleared: a favorite, or one in a collection. */
@@ -86,6 +108,9 @@ export async function load(): Promise<void> {
   } catch (e) {
     console.warn("PasteBox: could not load history", e);
   }
+  prune();
+  // Pictures of clips deleted in an earlier run (kept then for undo) are not needed any more.
+  void deleteUnusedImages(new Set(history().filter((c) => c.kind === "image").map((c) => c.text))).catch(() => {});
   const first = history().find((c) => c.kind !== "image");
   // Seed with the current clipboard so starting the app does not record it again.
   lastSeen = await Clipboard.readText().catch(() => first?.text ?? "");
@@ -152,10 +177,92 @@ function touch(id: string): void {
   save();
 }
 
-export function remove(id: string): void {
-  dropImage(history().find((c) => c.id === id));
-  history.set(history().filter((c) => c.id !== id));
+/** Deletions that ⌘Z can take back, last first: the clips with where they stood. */
+const undoStack: { clip: Clip; index: number }[][] = [];
+const UNDO_DEPTH = 20;
+
+/** Deletes clips; ⌘Z (`undoRemove`) puts them back. A picture's file goes when its deletion can no longer be undone. */
+export function remove(ids: string | string[]): void {
+  const gone = new Set(Array.isArray(ids) ? ids : [ids]);
+  const list = history();
+  const removed = list.flatMap((clip, index) => (gone.has(clip.id) ? [{ clip, index }] : []));
+  if (removed.length === 0) return;
+  undoStack.push(removed);
+  while (undoStack.length > UNDO_DEPTH) undoStack.shift()!.forEach((r) => dropImage(r.clip));
+  history.set(list.filter((c) => !gone.has(c.id)));
   save();
+}
+
+/** Puts back the clips of the last deletion where they were; how many came back. */
+export function undoRemove(): number {
+  const removed = undoStack.pop();
+  if (!removed) return 0;
+  const list = [...history()];
+  for (const { clip, index } of removed) if (!list.some((c) => c.id === clip.id)) list.splice(Math.min(index, list.length), 0, clip);
+  history.set(list);
+  save();
+  return removed.length;
+}
+
+/** Gives a clip a name (an empty one takes it away). */
+export function setTitle(id: string, title: string): void {
+  const t = title.trim().slice(0, 60);
+  history.set(history().map((c) => (c.id === id ? { ...c, title: t || undefined } : c)));
+  save();
+}
+
+/** Changes a clip's text (texts, links, code and colors only); its kind follows the new text. */
+export function setText(id: string, text: string): void {
+  if (!text.trim()) return;
+  history.set(
+    history().map((c) =>
+      c.id === id && c.kind !== "image" && c.kind !== "file" ? { ...c, text: text.slice(0, MAX_TEXT), kind: classify(text) } : c,
+    ),
+  );
+  save();
+}
+
+/** A text written in PasteBox itself (a template), at the top, in `folder` when given; its id. */
+export function addSnippet(text: string, folder?: string): string | undefined {
+  if (!text.trim()) return undefined;
+  const now = Date.now();
+  const clip: Clip = {
+    id: newId(),
+    kind: classify(text),
+    text: text.slice(0, MAX_TEXT),
+    createdAt: now,
+    usedAt: now,
+    pinned: false,
+    folder,
+    order: folder ? firstOrder(folder) : undefined,
+  };
+  history.set([clip, ...history()]);
+  save();
+  return clip.id;
+}
+
+/** Deletes the clips older than the chosen retention; favorites and collections stay. */
+export function prune(): void {
+  const days = settings().retentionDays;
+  if (!days) return;
+  const before = Date.now() - days * 86_400_000;
+  const old = history().filter((c) => !kept(c) && c.usedAt < before);
+  if (old.length === 0) return;
+  old.forEach(dropImage);
+  const gone = new Set(old.map((c) => c.id));
+  history.set(history().filter((c) => !gone.has(c.id)));
+  save();
+}
+
+/** Stops recording an app's copies. */
+export function ignoreApp(app: { id: string; name: string }): void {
+  if (settings().ignoredApps.some((a) => a.id === app.id)) return;
+  saveSettings({ ignoredApps: [...settings().ignoredApps, app] });
+}
+
+/** Records an app's copies again. */
+export function unignoreApp(id: string): void {
+  saveSettings({ ignoredApps: settings().ignoredApps.filter((a) => a.id !== id) });
 }
 
 export function togglePin(id: string): void {
@@ -193,14 +300,68 @@ export function removeFolder(id: string): void {
   save();
 }
 
-/** Puts a clip in a collection, or takes it out (`undefined`). */
-export function setFolder(clipId: string, folder: string | undefined): void {
-  history.set(history().map((c) => (c.id === clipId ? { ...c, folder } : c)));
+/** An order before every clip of the collection: a clip put in it goes to its top. */
+function firstOrder(folder: string): number {
+  const orders = history().filter((c) => c.folder === folder && c.order !== undefined).map((c) => c.order!);
+  return orders.length ? Math.min(...orders) - 1 : 0;
+}
+
+/** Puts clips in a collection, or takes them out (`undefined`). */
+export function setFolder(clipIds: string | string[], folder: string | undefined): void {
+  const ids = new Set(Array.isArray(clipIds) ? clipIds : [clipIds]);
+  let order = folder ? firstOrder(folder) : 0;
+  history.set(
+    history().map((c) => (ids.has(c.id) ? { ...c, folder, order: folder && c.folder !== folder ? order-- : c.order } : c)),
+  );
   save();
 }
 
-/** Puts a clip back on the system clipboard. */
-export async function copyToClipboard(clip: Clip): Promise<void> {
+/** Moves a clip one place up (-1) or down (1) in its collection, as the user orders it. */
+export function moveInFolder(clipId: string, delta: number): void {
+  const clip = history().find((c) => c.id === clipId);
+  if (!clip?.folder) return;
+  // Number the collection as it shows now, then swap the two places.
+  const inFolder = folderOrder(history().filter((c) => c.folder === clip.folder));
+  const i = inFolder.findIndex((c) => c.id === clipId);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= inFolder.length) return;
+  [inFolder[i], inFolder[j]] = [inFolder[j], inFolder[i]];
+  const order = new Map(inFolder.map((c, n) => [c.id, n]));
+  history.set(history().map((c) => (order.has(c.id) ? { ...c, order: order.get(c.id) } : c)));
+  save();
+}
+
+/** A collection's clips as the user ordered them; those never moved keep their history order, after. */
+function folderOrder(list: Clip[]): Clip[] {
+  return list
+    .map((c, i) => ({ c, key: c.order ?? Number.MAX_SAFE_INTEGER / 2 + i }))
+    .sort((a, b) => a.key - b.key)
+    .map((x) => x.c);
+}
+
+/** Moves a collection's tab one place left (-1) or right (1). */
+export function moveFolder(id: string, delta: number): void {
+  const list = [...folders()];
+  const i = list.findIndex((f) => f.id === id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  folders.set(list);
+  saveFolders();
+}
+
+/** A text as plain text for pasting: trailing spaces cut from each line, blank lines around it dropped. */
+export function plainText(text: string): string {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((l) => l.replace(/[ \t\u00a0]+$/, ""))
+    .join("\n")
+    .replace(/^\n+|\n+$/g, "");
+}
+
+/** Puts a clip back on the system clipboard; `plain` cleans a text first (`plainText`). */
+export async function copyToClipboard(clip: Clip, plain = false): Promise<void> {
   if (clip.kind === "image") {
     // The system may hand the image back re-encoded (other bytes): the monitor skips its next image read.
     lastSeen = WROTE_IMAGE;
@@ -211,11 +372,17 @@ export async function copyToClipboard(clip: Clip): Promise<void> {
     lastSeen = paths.join("\n");
     await Clipboard.writeText(lastSeen);
   } else {
-    lastSeen = clip.text;
-    await Clipboard.writeText(clip.text);
+    lastSeen = plain ? plainText(clip.text) : clip.text;
+    await Clipboard.writeText(lastSeen);
   }
   // Choosing from the history keeps the clip where it is: only its last-used time changes.
   touch(clip.id);
+}
+
+/** Puts text on the clipboard that is not a clip of its own (several clips joined), without recording it. */
+export async function copyText(text: string): Promise<void> {
+  lastSeen = text;
+  await Clipboard.writeText(text);
 }
 
 /** Where a new clip came from, and whether it is private (a password manager's) and not to be kept. */
@@ -306,13 +473,28 @@ export const query = signal("");
 /** The tab shown: everything, the favorites, or a collection's id. */
 export const filter = signal<string>("all");
 
+/** What a search looks in: the title, the text (a file's name rather than its URL) and the app it came from. */
+function searchText(c: Clip): string {
+  const body = c.kind === "image" ? "" : c.kind === "file" ? decodeURIComponent(c.text) : c.text;
+  return `${c.title ?? ""}\n${body}\n${c.source?.name ?? ""}`.toLowerCase();
+}
+
+/** Whether a clip has every word of a search, in any order and with anything between them. */
+export function matches(c: Clip, q: string): boolean {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const t = searchText(c);
+  return words.every((w) => t.includes(w));
+}
+
 export const visible = computed(() => {
-  const q = query().trim().toLowerCase();
+  const q = query().trim();
   const f = filter();
   let list = history();
   if (f === "pinned") list = list.filter((c) => c.pinned);
-  else if (f !== "all") list = list.filter((c) => c.folder === f);
-  if (q) list = list.filter((c) => c.kind !== "image" && c.text.toLowerCase().includes(q));
-  // Pinned first, then most recent.
+  else if (f !== "all") list = folderOrder(list.filter((c) => c.folder === f));
+  if (q) list = list.filter((c) => matches(c, q));
+  // A collection keeps the user's order; elsewhere favorites come first, then the most recent.
+  if (f !== "all" && f !== "pinned") return list;
   return [...list.filter((c) => c.pinned), ...list.filter((c) => !c.pinned)];
 });

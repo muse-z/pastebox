@@ -4,15 +4,34 @@ import { Input } from "nsh/base";
 import { Application, GlobalShortcut, Menu, Tray, Window, displays } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
 import process from "process";
-import { cursorAndFrontApp, frontSource, openAccessibilitySettings, returnToApp, warmUp } from "./paste";
+import { pathOf, saveImageToDownloads, saveTextToDownloads } from "./images";
+import {
+  cursorAndFrontApp,
+  frontSource,
+  openAccessibilitySettings,
+  pasteIntoFrontApp,
+  returnToApp,
+  revealInFinder,
+  warmUp,
+} from "./paste";
 import { placeAtCursor } from "./place";
 import { checkNow, pendingUpdate, restartToUpdate, startUpdateChecks } from "./updates";
 import {
   type Clip,
   type Settings,
+  addSnippet,
   clearUnpinned,
+  copyText,
   copyToClipboard,
   addFolder,
+  ignoreApp,
+  moveFolder,
+  moveInFolder,
+  prune,
+  setText,
+  setTitle,
+  undoRemove,
+  unignoreApp,
   filter,
   query,
   folders,
@@ -29,6 +48,9 @@ import {
 } from "./store";
 
 const HOTKEY = "mod+shift+b";
+/** Global shortcuts that work without the panel: paste the newest clip as plain text, and pause or resume recording. */
+const PASTE_LATEST_HOTKEY = "ctrl+alt+cmd+v";
+const PAUSE_HOTKEY = "ctrl+alt+cmd+p";
 
 const shown = signal(false);
 const selected = signal(0);
@@ -36,11 +58,38 @@ const current = computed<Clip | undefined>(() => visible()[selected()]);
 /** The selected clip's id: the selection follows the clip when the list changes around it. */
 let selectedId: string | undefined;
 
-/** Selects the clip at `index` of the visible list. */
-function select(index: number): void {
+/** Selects the clip at `index` of the visible list; `extend` (Shift) adds the clips from the last one to it. */
+function select(index: number, extend = false): void {
+  const list = visible();
+  if (extend && list.length > 0) {
+    const from = Math.max(0, list.findIndex((c) => c.id === selectedId));
+    const [a, b] = from <= index ? [from, index] : [index, from];
+    const ids = new Set(marked());
+    if (ids.size === 0 && selectedId) ids.add(selectedId);
+    for (let i = a; i <= b; i++) ids.add(list[i].id);
+    marked.set([...ids]);
+  } else {
+    marked.set([]);
+  }
   selected.set(index);
-  selectedId = visible()[index]?.id;
+  selectedId = list[index]?.id;
 }
+
+/** The clips picked with Shift (two or more), in list order; empty when only one is selected. */
+const marked = signal<string[]>([]);
+/** The clips an action works on: the marked ones, else the selected one. */
+function targets(): Clip[] {
+  const ids = new Set(marked());
+  if (ids.size > 1) return visible().filter((c) => ids.has(c.id));
+  return current() ? [current()!] : [];
+}
+/** Whether the preview shows for every clip (Space), not only for the ones whose card cuts them short. */
+const peek = signal(false);
+/** What is being written in the panel instead of the list: a clip's text (⌘E), or a new text (⌘N, the + menu). */
+const editing = signal<{ id?: string; folder?: string; text: string } | null>(null);
+/** The clip whose title is being typed in the header (⌘T). */
+const titling = signal<Clip | null>(null);
+let draft = "";
 
 /** Reopening the panel within this time goes back to the clip (and filter) selected when it closed. */
 const RESTORE_SELECTION_MS = 60_000;
@@ -67,13 +116,17 @@ function closeSearch(): void {
 let newName = "";
 
 /** The menu items that put a clip in a collection (or take it out), and one to make a new collection. */
-function folderItems(clip: Clip) {
+function folderItems(clips: Clip[]) {
+  const ids = clips.map((c) => c.id);
   return [
-    ...folders().map((f) => ({
-      label: `放入「${f.name}」`,
-      checked: clip.folder === f.id,
-      onSelect: () => setFolder(clip.id, clip.folder === f.id ? undefined : f.id),
-    })),
+    ...folders().map((f) => {
+      const all = clips.length > 0 && clips.every((c) => c.folder === f.id);
+      return {
+        label: `放入「${f.name}」`,
+        checked: all,
+        onSelect: () => setFolder(ids, all ? undefined : f.id),
+      };
+    }),
     {
       label: "新建收藏夹…",
       onSelect: () => {
@@ -121,14 +174,23 @@ async function togglePanel(): Promise<void> {
     dismiss();
     return;
   }
-  // Back to the last selection only when nothing was copied since: a new clip is what the user wants to see first.
+  // What the panel opens on (设置 → 打开面板时): as it was left; the top when something was copied since
+  // (else the last selection for a minute); or always the top.
+  const policy = settings().openState;
+  const nothingNew = history()[0]?.id === lastClose?.newest;
   const restore =
-    lastClose && Date.now() - lastClose.at < RESTORE_SELECTION_MS && history()[0]?.id === lastClose.newest ? lastClose : null;
+    lastClose && (policy === "keep" || (policy === "resetOnNew" && nothingNew && Date.now() - lastClose.at < RESTORE_SELECTION_MS))
+      ? lastClose
+      : null;
   naming.set(false);
-  closeSearch();
+  titling.set(null);
+  editing.set(null);
+  peek.set(false);
+  if (policy !== "keep") closeSearch();
   filter.set(restore && tabs().some((t) => t.key === restore.filter) ? restore.filter : "all");
   const i = restore?.id ? visible().findIndex((c) => c.id === restore.id) : -1;
   select(Math.max(0, i));
+  marked.set([]);
   // Shown from the top unless a selection is restored (the list may have scrolled down before).
   if (i <= 0) scrollY.set(0);
   console.info(`PasteBox: opening with ${visible().length} clips, newest ${history()[0]?.id ?? "none"}, selected ${Math.max(0, i)}`);
@@ -167,15 +229,37 @@ function focusPanel(): void {
   setTimeout(run, 60);
 }
 
-/** Hides the panel, copies the clip and, when enabled, pastes it into the app that was in front. */
-async function choose(clip: Clip | undefined, paste = settings().autoPaste): Promise<void> {
-  if (!clip) return;
+/** How several clips are joined into one paste. */
+type JoinStyle = "lines" | "dash" | "numbers";
+
+/** Several clips' texts as one: a line each, a "- " list or a numbered list. */
+function joinClips(clips: Clip[], style: JoinStyle): string {
+  const texts = clips.filter((c) => c.kind !== "image").map((c) => (c.kind === "file" ? title(c) : c.text.trim()));
+  if (style === "dash") return texts.map((t) => `- ${t}`).join("\n");
+  if (style === "numbers") return texts.map((t, i) => `${i + 1}. ${t}`).join("\n");
+  return texts.join("\n");
+}
+
+/**
+ * Hides the panel, copies the clip and, when enabled, pastes it into the app that was in front.
+ * `plain` pastes text as plain text (settings decide the default, ⌥↩ the other); several marked clips go as one text.
+ */
+async function choose(
+  clip: Clip | undefined,
+  paste = settings().autoPaste,
+  plain = settings().pastePlain,
+  join: JoinStyle = "lines",
+): Promise<void> {
+  const several = marked().length > 1 ? targets() : [];
+  if (!clip && several.length === 0) return;
   const t0 = Date.now();
   const app = previousApp;
   previousApp = null;
   // Hide first, so the panel goes away at once while the copy and the switch back happen.
   shown.set(false);
-  await copyToClipboard(clip);
+  if (several.length > 0) await copyText(joinClips(several, join));
+  else await copyToClipboard(clip!, plain);
+  marked.set([]);
   // The panel took the focus: hand it back to the app the user was in, and paste there.
   const copied = Date.now();
   const result = await returnToApp(app, paste);
@@ -302,28 +386,19 @@ const CARD_RICH = "flex-1 flex-row items-center gap-3 rounded-(--radius) border-
 const CARD_TILE = "flex-1 rounded-(--radius) border-2 bg-card p-2.5 gap-1.5";
 
 function Row(props: { item: () => Clip; index: () => number; list: () => ListRef | undefined }) {
-  const active = () => props.index() === selected();
+  const active = () => props.index() === selected() || marked().includes(props.item().id);
   const clip = () => props.item();
   return (
     <View
-      onPress={() => {
-        if (active()) void choose(clip());
+      onPress={(e) => {
+        if (e.modifiers.shift) select(props.index(), true);
+        else if (props.index() === selected() && marked().length < 2) void choose(clip());
         else select(props.index());
       }}
       onContextMenu={(e) => {
-        select(props.index());
-        void Menu.popup(
-          [
-            { label: "粘贴", onSelect: () => void choose(clip(), true) },
-            { label: "仅复制", onSelect: () => void choose(clip(), false) },
-            { label: clip().pinned ? "取消收藏" : "收藏", onSelect: () => togglePin(clip().id) },
-            { type: "separator" as const },
-            ...folderItems(clip()),
-            { type: "separator" as const },
-            { label: "删除", onSelect: () => remove(clip().id) },
-          ],
-          e.pagePosition,
-        );
+        // A right click inside the marked clips acts on all of them.
+        if (!marked().includes(clip().id)) select(props.index());
+        void Menu.popup(clipMenu(), e.pagePosition);
       }}
       class={view() === "grid" ? "flex-1 px-1 pb-2" : "px-3 pb-2"}
       style={{ height: view() === "grid" ? TILE_HEIGHT : rowHeight(clip()) }}
@@ -350,6 +425,9 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
                   : "h-4 flex-row items-center justify-end gap-1"
               }
             >
+              {clip().title && clip().kind !== "image" ? (
+                <Text class="flex-1 line-clamp-1 text-[11px] leading-4 font-semibold text-muted-foreground">{clip().title}</Text>
+              ) : null}
               {clip().pinned ? <Icon name="star" size={11} color="warning" /> : null}
               <Text class="text-[11px] leading-4 text-tertiary">{clockTime(clip().usedAt)}</Text>
             </View>
@@ -375,7 +453,7 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
             <View class="flex-1 rounded-lg border border-border" style={{ backgroundColor: clip().text.trim() }} />
           ) : (
             <Text class="flex-1 text-[13px] leading-5 text-foreground" style={{ numberOfLines: 4 }}>
-              {clip().kind === "file" ? title(clip()) : clip().text.trim().slice(0, 300)}
+              {clip().title ?? (clip().kind === "file" ? title(clip()) : clip().text.trim().slice(0, 300))}
             </Text>
           )}
           <View class="h-4 flex-row items-center gap-1">
@@ -392,7 +470,9 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
             <Text class="text-sm leading-[22px] font-mono text-foreground">{clip().text.trim()}</Text>
           </View>
         ) : (
-          <Text class="h-[22px] line-clamp-1 text-sm leading-[22px] text-foreground">{title(clip())}</Text>
+          <Text class={clip().title ? "h-[22px] line-clamp-1 text-sm leading-[22px] font-semibold text-foreground" : "h-[22px] line-clamp-1 text-sm leading-[22px] text-foreground"}>
+            {clip().title ?? title(clip())}
+          </Text>
         )}
         <View class="h-[18px] flex-row items-center gap-1.5">
           <Text class="text-xs leading-[18px] text-muted-foreground">{`${footnote(clip())} · ${relTime(clip().usedAt)}`}</Text>
@@ -404,6 +484,154 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
         </View>
       </View>
       )}
+    </View>
+  );
+}
+
+/** The menu of the selected clip, or of the marked clips when there are several (a right click). */
+function clipMenu() {
+  const clips = targets();
+  if (clips.length > 1) {
+    return [
+      {
+        label: `合并粘贴 ${clips.length} 项`,
+        submenu: [
+          { label: "每项一行", onSelect: () => void choose(undefined, true, true, "lines") },
+          { label: "短横线列表（- ）", onSelect: () => void choose(undefined, true, true, "dash") },
+          { label: "编号列表（1. ）", onSelect: () => void choose(undefined, true, true, "numbers") },
+        ],
+      },
+      { label: "合并复制（每项一行）", onSelect: () => void choose(undefined, false, true, "lines") },
+      { type: "separator" as const },
+      { label: "放入收藏夹", submenu: folderItems(clips) },
+      { type: "separator" as const },
+      { label: `删除 ${clips.length} 项`, onSelect: () => deleteTargets() },
+    ];
+  }
+  const clip = clips[0];
+  if (!clip) return [];
+  const files = clip.kind === "file" ? clip.text.split("\n").map(pathOf) : [];
+  return [
+    { label: "粘贴", onSelect: () => void choose(clip, true) },
+    { label: settings().pastePlain ? "粘贴原文" : "以纯文本粘贴", onSelect: () => void choose(clip, true, !settings().pastePlain) },
+    { label: "仅复制", onSelect: () => void choose(clip, false) },
+    { type: "separator" as const },
+    { label: clip.pinned ? "取消收藏" : "收藏", onSelect: () => togglePin(clip.id) },
+    { label: "放入收藏夹", submenu: folderItems([clip]) },
+    { label: clip.title ? "修改标题…" : "添加标题…", shortcut: "mod+t", onSelect: () => startTitle(clip) },
+    clip.kind !== "image" && clip.kind !== "file" && { label: "编辑文本…", shortcut: "mod+e", onSelect: () => startEdit(clip) },
+    { type: "separator" as const },
+    files.length > 0 && { label: "在访达中显示", onSelect: () => void revealInFinder(files) },
+    files.length > 0 && { label: "复制完整路径", onSelect: () => void copyText(files.join("\n")) },
+    clip.kind === "image" && { label: "在访达中显示", onSelect: () => void revealInFinder([pathOf(clip.text)]) },
+    clip.kind !== "file" && { label: "保存到「下载」", shortcut: "mod+shift+s", onSelect: () => void saveToDisk(clip) },
+    { type: "separator" as const },
+    clip.source && {
+      label: `不再记录来自「${clip.source.name}」的内容`,
+      onSelect: () => ignoreApp(clip.source!),
+    },
+    { label: "删除", shortcut: "mod+backspace", onSelect: () => deleteTargets() },
+  ];
+}
+
+/** Deletes the marked clips, or the selected one; ⌘Z brings them back. */
+function deleteTargets(): void {
+  const ids = targets().map((c) => c.id);
+  if (ids.length === 0) return;
+  remove(ids);
+  marked.set([]);
+}
+
+/** Saves a text or picture clip as a file in Downloads and shows it in Finder. */
+async function saveToDisk(clip: Clip): Promise<void> {
+  try {
+    const path = clip.kind === "image" ? await saveImageToDownloads(clip.text) : await saveTextToDownloads(clip.text);
+    if (path) await revealInFinder([path]);
+  } catch (e) {
+    console.warn("PasteBox: could not save", e);
+  }
+}
+
+/** Starts typing a title for a clip in the header (⌘T). */
+function startTitle(clip: Clip): void {
+  naming.set(false);
+  searching.set(false);
+  draft = clip.title ?? "";
+  titling.set(clip);
+}
+
+function commitTitle(): void {
+  const clip = titling();
+  if (!clip) return;
+  setTitle(clip.id, draft);
+  titling.set(null);
+  focusPanel();
+}
+
+/** Opens the editor on a clip's text (⌘E). */
+function startEdit(clip: Clip): void {
+  if (clip.kind === "image" || clip.kind === "file") return;
+  draft = clip.text;
+  editing.set({ id: clip.id, text: clip.text });
+}
+
+/** Opens the editor on a new text, kept in the collection shown (if one is). */
+function startSnippet(): void {
+  draft = "";
+  const f = filter();
+  editing.set({ folder: f !== "all" && f !== "pinned" ? f : undefined, text: "" });
+}
+
+/** Saves what the editor holds (⌘↩). */
+function commitEdit(): void {
+  const e = editing();
+  if (!e) return;
+  if (e.id) setText(e.id, draft);
+  else {
+    const id = addSnippet(draft, e.folder);
+    if (id) {
+      if (!e.folder && filter() === "pinned") togglePin(id);
+      select(Math.max(0, visible().findIndex((c) => c.id === id)));
+    }
+  }
+  editing.set(null);
+  focusPanel();
+}
+
+/** The editor that takes the list's place while a text is written. */
+function Editor() {
+  return (
+    <View class="flex-1 px-3 pb-2 gap-2">
+      <View class="flex-1 rounded-(--radius) border-2 border-primary bg-card p-3">
+        <Input
+          autoFocus
+          multiline
+          testID="editor"
+          placeholder={editing()?.id ? "" : "写一段常用的文字，比如回复模板"}
+          defaultValue={untracked(editing)?.text ?? ""}
+          onChange={(e) => (draft = e.value)}
+          class="flex-1 text-sm leading-[22px] text-foreground placeholder:text-muted-foreground"
+        />
+      </View>
+      <View class="flex-row items-center gap-2">
+        <Text class="flex-1 text-xs leading-[18px] text-muted-foreground">
+          {editing()?.id ? "编辑文本" : "新建文本片段"}　⌘↩ 保存 · esc 取消
+        </Text>
+        <View
+          role="button"
+          testID="editor-cancel"
+          onPress={() => {
+            editing.set(null);
+            focusPanel();
+          }}
+          class="h-7 justify-center rounded-full px-3 hover:bg-accent"
+        >
+          <Text class="text-[13px] leading-[18px] text-muted-foreground">取消</Text>
+        </View>
+        <View role="button" testID="editor-save" onPress={commitEdit} class="h-7 justify-center rounded-full px-3 bg-primary">
+          <Text class="text-[13px] leading-[18px] text-primary-foreground">保存</Text>
+        </View>
+      </View>
     </View>
   );
 }
@@ -425,7 +653,9 @@ function needsBubble(clip: Clip | undefined): boolean {
   return overflows(clip);
 }
 
-const bubbleOpen = computed(() => shown() && panelAt() !== null && needsBubble(current()));
+const bubbleOpen = computed(
+  () => shown() && panelAt() !== null && editing() === null && current() !== undefined && (peek() || needsBubble(current())),
+);
 
 /** The bubble's top left corner: left of the panel (right when the display ends there), level with the selected row. */
 const bubbleOrigin = computed(() => {
@@ -459,13 +689,14 @@ function Bubble() {
               ? "text-xs leading-[18px] font-mono text-foreground"
               : "text-sm leading-[22px] text-foreground"
           }
-          style={{ numberOfLines: 14 }}
+          style={{ numberOfLines: peek() ? 30 : 14 }}
         >
           {clip()?.kind === "file"
             ? clip()!.text.split("\n").map((u) => decodeURIComponent(u.replace(/^file:\/\//, ""))).join("\n")
             : (clip()?.text.trim().slice(0, 3000) ?? "")}
         </Text>
       )}
+      {clip()?.title ? <Text class="text-xs leading-[18px] font-semibold text-muted-foreground">{clip()!.title}</Text> : null}
       {/* The app it came from (when known), when it was used, and its size */}
       <View class="flex-row items-center gap-1.5">
         {clip()?.source ? <SourceIcon clip={() => clip()!} size={16} /> : null}
@@ -507,54 +738,119 @@ function Panel() {
     setTimeout(() => list?.scrollToIndex({ index: i, animated: false, viewPosition: 0.5 }), 0);
   });
 
-  // The arrows repeat while held. While a collection's name is typed, the keys belong to the input.
-  keymap.bind(
+  /** Whether something is being typed that the list keys must leave alone (a name, a title, the editor). */
+  const typing = () => naming() || titling() !== null || editing() !== null;
+  const jump = (index: number) => {
+    const n = visible().length;
+    if (n === 0) return;
+    select(Math.max(0, Math.min(n - 1, index)));
+    list?.scrollToIndex({ index: selected(), animated: false, viewPosition: 0.5 });
+  };
+  const extend = (delta: number) => {
+    const n = visible().length;
+    if (n === 0) return;
+    const next = Math.max(0, Math.min(n - 1, selected() + delta));
+    select(next, true);
+    list?.scrollToIndex({ index: next, animated: false, viewPosition: 0.5 });
+  };
+  const reorder = (delta: number) => {
+    const f = filter();
+    if (f === "all" || f === "pinned" || !current()) return;
+    const id = current()!.id;
+    moveInFolder(id, delta);
+    jump(visible().findIndex((c) => c.id === id));
+  };
+  const moveTabPlace = (delta: number) => {
+    const f = filter();
+    if (f !== "all" && f !== "pinned") moveFolder(f, delta);
+  };
+
+  // The arrows repeat while held. While a name, a title or a text is typed, these keys belong to the input:
+  // they are bound only while nothing is (the search field keeps them, so the list moves as one searches).
+  effect(() => {
+    if (typing()) return;
+    return keymap.bind(
     {
-      up: () => !naming() && move(-1),
-      down: () => !naming() && move(1),
+      up: () => !typing() && move(-1),
+      down: () => !typing() && move(1),
+      "shift+up": () => !typing() && extend(-1),
+      "shift+down": () => !typing() && extend(1),
+      "alt+up": () => !typing() && reorder(-1),
+      "alt+down": () => !typing() && reorder(1),
     },
     { when: "always", repeat: true },
-  );
-  // Left and right move the caret while a field is typed in, and change tab otherwise. F opens the search.
+    );
+  });
+  // Left and right move the caret while a field is typed in, and change tab otherwise. F opens the search, Space the preview.
   keymap.bind({ left: () => moveTab(-1), right: () => moveTab(1) }, { repeat: true });
   keymap.bind({
     f: () => {
       naming.set(false);
       searching.set(true);
     },
+    space: () => peek.set(!peek()),
+    "mod+up": () => jump(0),
+    "mod+down": () => jump(visible().length - 1),
+    "mod+left": () => filter.set(tabs()[0].key),
+    "mod+right": () => filter.set(tabs()[tabs().length - 1].key),
+    "alt+left": () => moveTabPlace(-1),
+    "alt+right": () => moveTabPlace(1),
+    "mod+z": () => {
+      const n = undoRemove();
+      if (n > 0) marked.set([]);
+    },
+    "mod+t": () => current() && startTitle(current()!),
+    "mod+e": () => current() && startEdit(current()!),
+    "mod+n": startSnippet,
+    "mod+shift+s": () => current() && void saveToDisk(current()!),
   });
+  // Return pastes; in a field it is the field's (the search field pastes on submit, the name fields save).
+  keymap.bind({ enter: () => !typing() && void choose(current(), true) });
+  // Escape steps back one thing at a time; ⌘↩ saves the editor or copies the selection.
   keymap.bind(
     {
-      pageup: () => !naming() && move(-8),
-      pagedown: () => !naming() && move(8),
-      enter: () => (naming() ? commitFolder() : void choose(current(), true)),
-      "mod+enter": () => !naming() && void choose(current(), false),
-      "mod+c": () => !naming() && void choose(current(), false),
-      "mod+p": () => !naming() && current() && togglePin(current()!.id),
-      // ⌘S: put the selected clip in a collection, from a menu at its card.
-      "mod+s": () => {
-        if (naming() || !current()) return;
-        const y = HEADER_HEIGHT + LIST_PAD + selectedTop() - scrollY() + 24;
-        void Menu.popup(folderItems(current()!), { x: 24, y: Math.max(HEADER_HEIGHT, Math.min(PANEL.height - 60, y)) });
-      },
-      "mod+f": () => {
-        naming.set(false);
-        searching.set(true);
-      },
-      "mod+backspace": () => (searching() ? query.set("") : !naming() && current() && remove(current()!.id)),
-      tab: () => !naming() && moveTab(1),
       escape: () => {
         if (naming()) naming.set(false);
+        else if (titling()) titling.set(null);
+        else if (editing()) editing.set(null);
+        else if (peek()) return peek.set(false);
+        else if (marked().length > 1) return marked.set([]);
         else if (searching()) closeSearch();
         else return dismiss();
         focusPanel();
       },
-      ...Object.fromEntries(
-        [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`mod+${n}`, () => !naming() && void choose(visible()[n - 1], true)]),
-      ),
+      "mod+enter": () => (editing() ? commitEdit() : !typing() && void choose(current(), false)),
     },
     { when: "always" },
   );
+  effect(() => {
+    if (typing()) return;
+    return keymap.bind(
+    {
+      pageup: () => move(-8),
+      pagedown: () => move(8),
+      "alt+enter": () => void choose(current(), true, !settings().pastePlain),
+      "mod+c": () => !typing() && void choose(current(), false),
+      "mod+p": () => !typing() && targets().forEach((c) => togglePin(c.id)),
+      // ⌘S: put the selected (or marked) clips in a collection, from a menu at the card.
+      "mod+s": () => {
+        if (typing() || targets().length === 0) return;
+        const y = HEADER_HEIGHT + LIST_PAD + selectedTop() - scrollY() + 24;
+        void Menu.popup(folderItems(targets()), { x: 24, y: Math.max(HEADER_HEIGHT, Math.min(PANEL.height - 60, y)) });
+      },
+      "mod+f": () => {
+        if (typing()) return;
+        searching.set(true);
+      },
+      "mod+backspace": () => (searching() ? query.set("") : !typing() && deleteTargets()),
+      tab: () => !typing() && moveTab(1),
+      ...Object.fromEntries(
+        [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`mod+${n}`, () => !typing() && void choose(visible()[n - 1], true)]),
+      ),
+    },
+    { when: "always" },
+    );
+  });
 
   return (
     <View class="flex-1 bg-background" style={{ opacity: settings().opacity }}>
@@ -569,13 +865,27 @@ function Panel() {
             onBlur={() => naming.set(false)}
             class="flex-1 h-7 rounded-full px-3 bg-accent text-[13px] text-foreground placeholder:text-muted-foreground"
           />
+        ) : titling() ? (
+          <Input
+            autoFocus
+            selectTextOnFocus
+            testID="title"
+            placeholder="给这一项起个名字，回车确定"
+            defaultValue={untracked(titling)?.title ?? ""}
+            onChange={(e) => (draft = e.value)}
+            onSubmit={commitTitle}
+            onBlur={() => titling.set(null)}
+            class="flex-1 h-7 rounded-full px-3 bg-accent text-[13px] text-foreground placeholder:text-muted-foreground"
+          />
         ) : searching() ? (
           <Input
             autoFocus
             testID="search"
-            placeholder="搜索"
+            placeholder="搜索（多个词用空格隔开）"
             value={query()}
             onChange={(e) => query.set(e.value)}
+            submitBehavior="submit"
+            onSubmit={() => void choose(current(), true)}
             class="flex-1 h-7 rounded-full px-3 bg-accent text-[13px] text-foreground placeholder:text-muted-foreground"
           />
         ) : (
@@ -587,6 +897,9 @@ function Panel() {
                   if (t.key === "all" || t.key === "pinned") return;
                   void Menu.popup(
                     [
+                      { label: "左移", shortcut: "alt+left", onSelect: () => moveFolder(t.key, -1) },
+                      { label: "右移", shortcut: "alt+right", onSelect: () => moveFolder(t.key, 1) },
+                      { type: "separator" },
                       {
                         label: `删除收藏夹「${t.label}」`,
                         onSelect: () => {
@@ -620,17 +933,31 @@ function Panel() {
         <View
           role="button"
           testID="new-folder"
-          tooltip="新建收藏夹"
-          onPress={() => {
-            newName = "";
-            naming.set(!naming());
-          }}
+          tooltip="新建"
+          onPress={(e) =>
+            void Menu.popup(
+              [
+                {
+                  label: "新建收藏夹…",
+                  onSelect: () => {
+                    newName = "";
+                    searching.set(false);
+                    naming.set(true);
+                  },
+                },
+                { label: "新建文本片段…", shortcut: "mod+n", onSelect: startSnippet },
+              ],
+              e.pagePosition,
+            )
+          }
           class="w-7 h-7 ml-1 items-center justify-center rounded-full hover:bg-accent"
         >
           <Icon name="plus" size={15} color="muted-foreground" />
         </View>
       </View>
-      {visible().length > 0 ? (
+      {editing() ? (
+        <Editor />
+      ) : visible().length > 0 ? (
         view() === "grid" ? (
           <List
             each={visible()}
@@ -668,12 +995,14 @@ function Panel() {
         <View class="mx-3 mb-1 flex-row items-center gap-x-3 gap-y-1 flex-wrap rounded-(--radius) bg-card px-3 py-2">
           <Hint keys="↑↓" label="选择" />
           <Hint keys="↩" label="粘贴" />
+          <Hint keys="空格" label="预览" />
           <Hint keys="←→" label="收藏夹" />
           <Hint keys="F" label="搜索" />
+          <Hint keys="⇧↑↓" label="多选" />
           <Hint keys="⌘P" label="收藏" />
           <Hint keys="⌘S" label="放入收藏夹" />
-          <Hint keys="⌘1-9" label="快速粘贴" />
-          <Hint keys="esc" label="关闭" />
+          <Hint keys="⌘E" label="编辑" />
+          <Hint keys="⌘Z" label="撤销删除" />
           <View
             role="button"
             testID="hide-hints"
@@ -710,7 +1039,13 @@ function Panel() {
         </View>
         <View class="flex-1 items-center">
           <Text class="text-xs leading-[18px] text-muted-foreground">
-            {settings().paused ? `已暂停 · ${visible().length.toLocaleString()} 个项目` : `${visible().length.toLocaleString()} 个项目`}
+            {[
+              settings().paused ? "已暂停" : "",
+              marked().length > 1 ? `已选 ${marked().length} 项` : "",
+              `${visible().length.toLocaleString()} 个项目`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </Text>
         </View>
         <View
@@ -726,6 +1061,41 @@ function Panel() {
                   checked: Math.abs(settings().opacity - o) < 0.01,
                   onSelect: () => saveSettings({ opacity: o }),
                 })),
+                { type: "separator" as const },
+                {
+                  label: "默认以纯文本粘贴",
+                  checked: settings().pastePlain,
+                  onSelect: () => saveSettings({ pastePlain: !settings().pastePlain }),
+                },
+                {
+                  label: "打开面板时",
+                  submenu: OPEN_STATES.map((o) => ({
+                    label: o.label,
+                    checked: settings().openState === o.key,
+                    onSelect: () => saveSettings({ openState: o.key }),
+                  })),
+                },
+                {
+                  label: "自动清理历史",
+                  submenu: RETENTIONS.map((r) => ({
+                    label: r.label,
+                    checked: settings().retentionDays === r.days,
+                    onSelect: () => {
+                      saveSettings({ retentionDays: r.days });
+                      prune();
+                    },
+                  })),
+                },
+                {
+                  label: "不记录的 App",
+                  submenu:
+                    settings().ignoredApps.length > 0
+                      ? [
+                          { label: "点一下恢复记录", disabled: true },
+                          ...settings().ignoredApps.map((a) => ({ label: a.name, checked: true, onSelect: () => unignoreApp(a.id) })),
+                        ]
+                      : [{ label: "还没有。右键条目可以不再记录它的来源 App", disabled: true }],
+                },
                 { type: "separator" as const },
                 {
                   label: "显示快捷键提示",
@@ -744,6 +1114,20 @@ function Panel() {
     </View>
   );
 }
+
+const OPEN_STATES: { key: Settings["openState"]; label: string }[] = [
+  { key: "keep", label: "保持上次的状态" },
+  { key: "resetOnNew", label: "有新内容时回到顶部" },
+  { key: "reset", label: "每次都回到顶部" },
+];
+
+const RETENTIONS: { days: number; label: string }[] = [
+  { days: 0, label: "不自动清理" },
+  { days: 1, label: "1 天前的" },
+  { days: 7, label: "1 周前的" },
+  { days: 30, label: "1 个月前的" },
+  { days: 90, label: "3 个月前的" },
+];
 
 /** How opaque the panel can be made (the settings button). */
 const OPACITIES = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
@@ -765,11 +1149,30 @@ const VIEWS: { key: Settings["view"]; label: string }[] = [
   { key: "grid", label: "网格视图" },
 ];
 
+/** Pastes the newest clip as plain text into the app in front, without opening the panel. */
+async function pasteLatestPlain(): Promise<void> {
+  const clip = history().find((c) => c.kind !== "image");
+  if (!clip) return;
+  await copyToClipboard(clip, true);
+  const result = await pasteIntoFrontApp();
+  console.info(`PasteBox: newest clip as plain text: ${result}`);
+}
+
 /** Whether the system opens PasteBox at login, as it says (read at start and after each change). */
 const atLogin = signal(false);
 
 function App() {
-  load().then(() => startMonitor(500, async () => (ICONS_DIR ? frontSource(ICONS_DIR) : { private: false })));
+  load().then(() =>
+    startMonitor(500, async () => {
+      if (!ICONS_DIR) return { private: false };
+      const o = await frontSource(ICONS_DIR);
+      // Apps the user chose not to record are skipped as private ones are.
+      const ignored = o.source !== undefined && settings().ignoredApps.some((a) => a.id === o.source!.id);
+      return { source: o.source, private: o.private || ignored };
+    }),
+  );
+  // Old clips go by themselves when a retention is set.
+  setInterval(prune, 60 * 60 * 1000);
   warmUp();
   startUpdateChecks();
   Application.launchAtLogin().then((on) => atLogin.set(on)).catch(() => {});
@@ -785,6 +1188,12 @@ function App() {
 
   GlobalShortcut.register(HOTKEY, togglePanel).then((ok) => {
     if (!ok) console.warn(`PasteBox: ${HOTKEY} is taken by another app`);
+  });
+  GlobalShortcut.register(PASTE_LATEST_HOTKEY, pasteLatestPlain).then((ok) => {
+    if (!ok) console.warn(`PasteBox: ${PASTE_LATEST_HOTKEY} is taken by another app`);
+  });
+  GlobalShortcut.register(PAUSE_HOTKEY, () => saveSettings({ paused: !settings().paused })).then((ok) => {
+    if (!ok) console.warn(`PasteBox: ${PAUSE_HOTKEY} is taken by another app`);
   });
   // Opening the app again (Finder, Spotlight, `open`) shows the panel too.
   Application.on("reopen", () => {
@@ -802,7 +1211,8 @@ function App() {
       menu: [
         { label: "打开剪贴板历史", shortcut: HOTKEY, onSelect: togglePanel },
         { type: "separator" },
-        { label: "暂停记录", checked: s.paused, onSelect: () => saveSettings({ paused: !s.paused }) },
+        { label: "以纯文本粘贴最近一项", shortcut: PASTE_LATEST_HOTKEY, onSelect: () => void pasteLatestPlain() },
+        { label: "暂停记录", shortcut: PAUSE_HOTKEY, checked: s.paused, onSelect: () => saveSettings({ paused: !s.paused }) },
         { label: "选择后自动粘贴", checked: s.autoPaste, onSelect: () => saveSettings({ autoPaste: !s.autoPaste }) },
         {
           label: "开机时启动",

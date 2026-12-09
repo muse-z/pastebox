@@ -214,3 +214,15 @@ export async function cursorAndFrontApp(): Promise<{ cursor: { x: number; y: num
 export async function openAccessibilitySettings(): Promise<void> {
   await run("/usr/bin/open", ["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]).catch(() => {});
 }
+
+/** Shows files in Finder, selected. */
+export async function revealInFinder(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  await run("/usr/bin/open", ["-R", ...paths]).catch((e) => console.warn("PasteBox: could not show in Finder", e));
+}
+
+/** Copies the clip, then pastes it into the app in front now (a global shortcut, the panel closed). */
+export async function pasteIntoFrontApp(): Promise<"pasted" | "returned" | "denied" | "failed"> {
+  const { frontApp } = await cursorAndFrontApp();
+  return returnToApp(frontApp, true);
+}
