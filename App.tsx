@@ -47,7 +47,7 @@ import {
   visible,
 } from "./store";
 
-const HOTKEY = "mod+shift+b";
+const HOTKEY = "mod+shift+v";
 /** Global shortcuts that work without the panel: paste the newest clip as plain text, and pause or resume recording. */
 const PASTE_LATEST_HOTKEY = "ctrl+alt+cmd+v";
 const PAUSE_HOTKEY = "ctrl+alt+cmd+p";
