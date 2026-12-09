@@ -61,3 +61,14 @@ test("a collection holds the clips put in it, and keeps them when history is cle
   expect(history()[0].folder).toBe(undefined);
   filter.set("all");
 });
+
+import { isPrivate } from "./paste";
+
+test("copies from password managers, or marked concealed, are private", () => {
+  expect(isPrivate("com.1password.1password", false)).toBe(true);
+  expect(isPrivate("com.apple.Passwords", false)).toBe(true);
+  expect(isPrivate("com.bitwarden.desktop", false)).toBe(true);
+  expect(isPrivate("dev.herdr.app", true)).toBe(true);
+  expect(isPrivate("dev.herdr.app", false)).toBe(false);
+  expect(isPrivate(undefined, false)).toBe(false);
+});

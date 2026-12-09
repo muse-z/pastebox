@@ -45,7 +45,8 @@ function select(index: number): void {
 /** Reopening the panel within this time goes back to the clip (and filter) selected when it closed. */
 const RESTORE_SELECTION_MS = 60_000;
 /** What was selected when the panel last closed. */
-let lastClose: { at: number; id: string | undefined; filter: ReturnType<typeof filter> } | null = null;
+let lastClose: { at: number; id: string | undefined; filter: ReturnType<typeof filter>; newest: string | undefined } | null =
+  null;
 
 /** The tabs: everything, the favorites, then the user's collections. */
 const tabs = computed(() => [
@@ -64,6 +65,25 @@ function closeSearch(): void {
   query.set("");
 }
 let newName = "";
+
+/** The menu items that put a clip in a collection (or take it out), and one to make a new collection. */
+function folderItems(clip: Clip) {
+  return [
+    ...folders().map((f) => ({
+      label: `放入「${f.name}」`,
+      checked: clip.folder === f.id,
+      onSelect: () => setFolder(clip.id, clip.folder === f.id ? undefined : f.id),
+    })),
+    {
+      label: "新建收藏夹…",
+      onSelect: () => {
+        newName = "";
+        searching.set(false);
+        naming.set(true);
+      },
+    },
+  ];
+}
 
 /** Shows the tab `delta` places from the current one (the left and right arrows). */
 function moveTab(delta: number): void {
@@ -101,12 +121,17 @@ async function togglePanel(): Promise<void> {
     dismiss();
     return;
   }
-  const restore = lastClose && Date.now() - lastClose.at < RESTORE_SELECTION_MS ? lastClose : null;
+  // Back to the last selection only when nothing was copied since: a new clip is what the user wants to see first.
+  const restore =
+    lastClose && Date.now() - lastClose.at < RESTORE_SELECTION_MS && history()[0]?.id === lastClose.newest ? lastClose : null;
   naming.set(false);
   closeSearch();
   filter.set(restore && tabs().some((t) => t.key === restore.filter) ? restore.filter : "all");
   const i = restore?.id ? visible().findIndex((c) => c.id === restore.id) : -1;
   select(Math.max(0, i));
+  // Shown from the top unless a selection is restored (the list may have scrolled down before).
+  if (i <= 0) scrollY.set(0);
+  console.info(`PasteBox: opening with ${visible().length} clips, newest ${history()[0]?.id ?? "none"}, selected ${Math.max(0, i)}`);
   const { cursor, frontApp } = await cursorAndFrontApp();
   previousApp = frontApp;
   panelOrigin.set(cursor ? placeAtCursor(cursor, PANEL, displays()) : null);
@@ -292,11 +317,8 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
             { label: "粘贴", onSelect: () => void choose(clip(), true) },
             { label: "仅复制", onSelect: () => void choose(clip(), false) },
             { label: clip().pinned ? "取消收藏" : "收藏", onSelect: () => togglePin(clip().id) },
-            ...folders().map((f) => ({
-              label: `放入「${f.name}」`,
-              checked: clip().folder === f.id,
-              onSelect: () => setFolder(clip().id, clip().folder === f.id ? undefined : f.id),
-            })),
+            { type: "separator" as const },
+            ...folderItems(clip()),
             { type: "separator" as const },
             { label: "删除", onSelect: () => remove(clip().id) },
           ],
@@ -509,6 +531,12 @@ function Panel() {
       "mod+enter": () => !naming() && void choose(current(), false),
       "mod+c": () => !naming() && void choose(current(), false),
       "mod+p": () => !naming() && current() && togglePin(current()!.id),
+      // ⌘S: put the selected clip in a collection, from a menu at its card.
+      "mod+s": () => {
+        if (naming() || !current()) return;
+        const y = HEADER_HEIGHT + LIST_PAD + selectedTop() - scrollY() + 24;
+        void Menu.popup(folderItems(current()!), { x: 24, y: Math.max(HEADER_HEIGHT, Math.min(PANEL.height - 60, y)) });
+      },
       "mod+f": () => {
         naming.set(false);
         searching.set(true);
@@ -643,6 +671,7 @@ function Panel() {
           <Hint keys="←→" label="收藏夹" />
           <Hint keys="F" label="搜索" />
           <Hint keys="⌘P" label="收藏" />
+          <Hint keys="⌘S" label="放入收藏夹" />
           <Hint keys="⌘1-9" label="快速粘贴" />
           <Hint keys="esc" label="关闭" />
           <View
@@ -736,16 +765,21 @@ const VIEWS: { key: Settings["view"]; label: string }[] = [
   { key: "grid", label: "网格视图" },
 ];
 
+/** Whether the system opens PasteBox at login, as it says (read at start and after each change). */
+const atLogin = signal(false);
+
 function App() {
-  load().then(() => startMonitor(500, async () => (ICONS_DIR ? frontSource(ICONS_DIR) : undefined)));
+  load().then(() => startMonitor(500, async () => (ICONS_DIR ? frontSource(ICONS_DIR) : { private: false })));
   warmUp();
   startUpdateChecks();
+  Application.launchAtLogin().then((on) => atLogin.set(on)).catch(() => {});
 
   // However the panel closes (a choice, Escape, a click elsewhere), note what was selected and when.
   let wasShown = false;
   effect(() => {
     const open = shown();
-    if (wasShown && !open) lastClose = { at: Date.now(), id: selectedId, filter: untracked(filter) };
+    if (wasShown && !open)
+      lastClose = { at: Date.now(), id: selectedId, filter: untracked(filter), newest: untracked(history)[0]?.id };
     wasShown = open;
   });
 
@@ -770,6 +804,17 @@ function App() {
         { type: "separator" },
         { label: "暂停记录", checked: s.paused, onSelect: () => saveSettings({ paused: !s.paused }) },
         { label: "选择后自动粘贴", checked: s.autoPaste, onSelect: () => saveSettings({ autoPaste: !s.autoPaste }) },
+        {
+          label: "开机时启动",
+          checked: atLogin(),
+          onSelect: () => {
+            const on = !atLogin();
+            Application.setLaunchAtLogin(on)
+              .then(() => Application.launchAtLogin())
+              .then((now) => atLogin.set(now))
+              .catch((e) => console.warn("PasteBox: could not change launch at login", e));
+          },
+        },
         { label: "授予辅助功能权限…", onSelect: () => void openAccessibilitySettings() },
         { type: "separator" },
         pendingUpdate()

@@ -9,7 +9,8 @@ import type { ChildProcess } from "process";
  * - `return <pid> <0|1>`: brings that app's front window back (without its other windows),
  *   waits until it is really in front, and with 1 posts ⌘V as a key event.
  * - `source <dir>`: the bundle id and name of the app in front (where a copy came from), writing
- *   its icon to `<dir>/<bundle id>.png` the first time.
+ *   its icon to `<dir>/<bundle id>.png` the first time, and 1 when the clipboard says its content
+ *   is concealed (a password manager's).
  * Posting keys needs Accessibility permission (System Settings → Privacy & Security →
  * Accessibility); it answers `denied` without it. It exits when its stdin closes.
  */
@@ -66,7 +67,10 @@ function handle(line) {
       out.unlockFocus;
       rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({})).writeToFileAtomically(path, true);
     }
-    return bid + "|" + name.replace(/[|\\r\\n]/g, " ");
+    // Password managers mark what they copy as concealed (nspasteboard.org): it is not to be kept.
+    var types = ObjC.deepUnwrap($.NSPasteboard.generalPasteboard.types) || [];
+    var concealed = types.some(function (t) { return t === "org.nspasteboard.ConcealedType" || t === "org.nspasteboard.TransientType" || t === "com.agilebits.onepassword"; });
+    return bid + "|" + name.replace(/[|\\r\\n]/g, " ") + "|" + (concealed ? 1 : 0);
   }
   return "error unknown";
 }
@@ -137,11 +141,30 @@ export interface ClipSource {
   name: string;
 }
 
-/** The app in front now, with its icon saved under `iconsDir`; `undefined` when there is none to name. */
-export async function frontSource(iconsDir: string): Promise<ClipSource | undefined> {
-  const answer = await ask(`source ${iconsDir}`);
-  const i = answer.indexOf("|");
-  return i > 0 ? { id: answer.slice(0, i), name: answer.slice(i + 1) } : undefined;
+/** Apps whose copies are never kept: password managers, even when they do not mark them concealed. */
+const PRIVATE_APPS = [
+  /^com\.1password\./,
+  /^com\.agilebits\./,
+  /^com\.lastpass\./,
+  /^com\.dashlane\./,
+  /^com\.bitwarden\./,
+  /^in\.sinew\.Enpass/,
+  /^com\.apple\.keychainaccess$/,
+  /^com\.apple\.Passwords$/,
+];
+
+/** Whether a copy from this app, or with these clipboard marks, must not be recorded. */
+export function isPrivate(appId: string | undefined, concealed: boolean): boolean {
+  return concealed || (appId !== undefined && PRIVATE_APPS.some((re) => re.test(appId)));
+}
+
+/**
+ * The app in front now, with its icon saved under `iconsDir`, and whether what was copied
+ * is private (concealed, or from a password manager); `source` is `undefined` when there is none to name.
+ */
+export async function frontSource(iconsDir: string): Promise<{ source?: ClipSource; private: boolean }> {
+  const [id, name, concealed] = (await ask(`source ${iconsDir}`)).split("|");
+  return { source: id && name ? { id, name } : undefined, private: isPrivate(id || undefined, concealed === "1") };
 }
 
 /** Starts the helper ahead of the first hotkey, so even the first open is quick. */

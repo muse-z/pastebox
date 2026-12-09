@@ -218,12 +218,18 @@ export async function copyToClipboard(clip: Clip): Promise<void> {
   touch(clip.id);
 }
 
+/** Where a new clip came from, and whether it is private (a password manager's) and not to be kept. */
+export interface Origin {
+  source?: Clip["source"];
+  private: boolean;
+}
+
 /**
  * Polls the system clipboard (it has no change event) and records new content.
- * `sourceOf` names the app a new clip came from (the one in front when it is seen).
+ * `originOf` names the app a new clip came from (the one in front when it is seen); a private one is skipped.
  */
-export function startMonitor(intervalMs = 500, sourceOf?: () => Promise<Clip["source"]>): () => void {
-  const source = async () => (sourceOf ? sourceOf().catch(() => undefined) : undefined);
+export function startMonitor(intervalMs = 500, originOf?: () => Promise<Origin>): () => void {
+  const origin = async (): Promise<Origin> => (originOf ? originOf().catch(() => ({ private: false })) : { private: false });
   let busy = false;
   // Reading an image is costly: while one stays on the clipboard, look at it again only every few seconds.
   let imageCheckedAt = 0;
@@ -237,7 +243,9 @@ export function startMonitor(intervalMs = 500, sourceOf?: () => Promise<Clip["so
         if (text !== lastSeen) {
           lastSeen = text;
           // Copied pictures (WeChat, Finder, a browser's "copy image") come as image files: keep them as images.
-          const from = await source();
+          const o = await origin();
+          if (o.private) return;
+          const from = o.source;
           if (files.every(isImageFile)) {
             for (const f of files) {
               const img = await saveImageFile(f).catch((e) => {
@@ -257,7 +265,8 @@ export function startMonitor(intervalMs = 500, sourceOf?: () => Promise<Clip["so
         const text = await Clipboard.readText();
         if (text && text !== lastSeen) {
           lastSeen = text;
-          add(classify(text), text, undefined, undefined, await source());
+          const o = await origin();
+          if (!o.private) add(classify(text), text, undefined, undefined, o.source);
         }
         return;
       }
@@ -275,7 +284,9 @@ export function startMonitor(intervalMs = 500, sourceOf?: () => Promise<Clip["so
             lastSeen = key;
           } else if (key !== lastSeen) {
             lastSeen = key;
-            const from = await source();
+            const o = await origin();
+            if (o.private) return;
+            const from = o.source;
             const saved = await saveImage(bytes, "png", hash);
             if (saved) add("image", saved.url, img.size, hash, from);
             else console.warn("PasteBox: image not kept (no data directory or over 8 MB)");
