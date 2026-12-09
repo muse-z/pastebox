@@ -1,5 +1,5 @@
 import { Image, List, Scroll, Text, View, computed, effect, keymap, mount, signal, token, untracked } from "nsh";
-import type { ListRef, Tokens } from "nsh";
+import type { KeyBindingOptions, ListRef, Tokens } from "nsh";
 import { Input } from "nsh/base";
 import { Application, GlobalShortcut, Menu, Tray, Window, displays } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
@@ -156,8 +156,6 @@ function commitFolder(): void {
 }
 
 const PANEL = { width: 320, height: 480 };
-/** A card's inner width: the panel without the list's padding and the card's border. */
-const CARD_WIDTH = PANEL.width - 24 - 4;
 /** The title bar and the list's padding, in points: the bubble is placed by them. */
 const HEADER_HEIGHT = 44;
 const LIST_PAD = 4;
@@ -326,14 +324,14 @@ function overflows(clip: Clip): boolean {
   const t = clip.text.trim();
   const lines = t.split("\n").length;
   if (view() === "compact") return lines > 1 || textWidth(t) > 18;
-  if (view() === "rich") return lines > 2 || textWidth(t) > 30;
+  if (view() === "rich") return lines > 1 || textWidth(t) > 14;
   return lines > 4 || textWidth(t) > 30;
 }
 
 /** A card's height with the gap under it: the bubble is placed by the cards above the selected one. */
-function rowHeight(clip: Clip): number {
-  if (clip.kind === "image") return view() === "rich" ? 8 + 4 + 24 + 16 + 64 : 8 + 4 + imageHeight(clip);
-  return view() === "rich" ? 8 + 4 + 24 + 16 + 44 : 8 + 4 + 24 + 22 + 6 + 18;
+function rowHeight(_clip: Clip): number {
+  // Every card of a view is as tall as the others, a picture's too.
+  return view() === "rich" ? 8 + 4 + 24 + 16 + 22 : 8 + 4 + 24 + 22 + 6 + 18;
 }
 
 /** How far down the list the selected clip's card starts. */
@@ -351,12 +349,6 @@ function clockTime(ts: number): string {
     : `${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
-/** How tall a picture's card is: the picture fills the card's width, within limits. */
-function imageHeight(clip: Clip): number {
-  const size = clip.size;
-  if (!size?.width || !size.height) return 120;
-  return Math.round(Math.max(72, Math.min(200, (CARD_WIDTH * size.height) / size.width)));
-}
 
 /** Where the icons of the apps clips came from are kept (written by the helper). */
 const ICONS_DIR = process.dataDir ? `${process.dataDir}/icons` : null;
@@ -381,9 +373,12 @@ function footnote(clip: Clip): string {
   return `${clip.text.length} 个字符`;
 }
 
-const CARD = "flex-1 rounded-(--radius) border-2 bg-card px-3 py-3 gap-1.5";
-const CARD_RICH = "flex-1 flex-row items-center gap-3 rounded-(--radius) border-2 bg-card px-3 py-3";
-const CARD_TILE = "flex-1 rounded-(--radius) border-2 bg-card p-2.5 gap-1.5";
+const CARD = "flex-1 rounded-2xl border-2 px-4 py-3 gap-1.5";
+const CARD_RICH = "flex-1 flex-row items-center gap-3 rounded-2xl border-2 pl-4 pr-4 py-3";
+const CARD_TILE = "flex-1 rounded-2xl border-2 p-2.5 gap-1.5";
+/** A card over the frosted panel: see-through until it is selected (or hovered), then solid with a blue outline. */
+const CARD_ON = "border-primary bg-card shadow-sm";
+const CARD_OFF = "border-transparent bg-card/55 hover:bg-card/80";
 
 function Row(props: { item: () => Clip; index: () => number; list: () => ListRef | undefined }) {
   const active = () => props.index() === selected() || marked().includes(props.item().id);
@@ -407,15 +402,19 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
         <View
           class={
             active()
-              ? "flex-1 rounded-(--radius) border-2 overflow-hidden bg-card border-primary"
-              : "flex-1 rounded-(--radius) border-2 overflow-hidden bg-card border-card"
+              ? `flex-1 rounded-2xl border-2 overflow-hidden ${CARD_ON}`
+              : `flex-1 rounded-2xl border-2 overflow-hidden ${CARD_OFF}`
           }
         >
-          <Image src={clip().text} class="flex-1" style={{ objectFit: "cover" }} />
+          {/* At its own size, not scaled: the card shows the part of the picture that fits, from its top left. */}
+          <Image src={clip().text} class="flex-1" style={{ objectFit: "none", objectPosition: "left top" }} />
         </View>
       ) : view() === "rich" ? (
-        <View class={active() ? `${CARD_RICH} border-primary` : `${CARD_RICH} border-card`}>
-          <SourceIcon clip={clip} size={32} />
+        <View class={active() ? `${CARD_RICH} ${CARD_ON}` : `${CARD_RICH} ${CARD_OFF}`}>
+          {/* Level with the text line, under the time. */}
+          <View class="self-end h-[22px] justify-center">
+            <SourceIcon clip={clip} size={26} />
+          </View>
           <View class="flex-1">
             {/* Over a picture the time floats in the corner, so the picture centers in the whole card. */}
             <View
@@ -429,26 +428,25 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
                 <Text class="flex-1 line-clamp-1 text-[11px] leading-4 font-semibold text-muted-foreground">{clip().title}</Text>
               ) : null}
               {clip().pinned ? <Icon name="star" size={11} color="warning" /> : null}
-              <Text class="text-[11px] leading-4 text-tertiary">{clockTime(clip().usedAt)}</Text>
+              <Text class="text-xs leading-4 text-muted-foreground">{clockTime(clip().usedAt)}</Text>
             </View>
             {clip().kind === "image" ? (
-              <Image src={clip().text} class="h-20 rounded-md" style={{ objectFit: "contain", objectPosition: "center" }} />
+              <Image src={clip().text} class="h-[38px] rounded-md" style={{ objectFit: "contain", objectPosition: "left center" }} />
             ) : (
               <Text
                 class={
                   clip().kind === "code"
-                    ? "h-11 text-[13px] leading-[22px] font-mono text-foreground"
-                    : "h-11 text-sm leading-[22px] text-foreground"
+                    ? "h-[22px] line-clamp-1 text-[13px] leading-[22px] font-mono text-foreground"
+                    : "h-[22px] line-clamp-1 text-[15px] leading-[22px] text-foreground"
                 }
-                style={{ numberOfLines: 2 }}
               >
-                {clip().kind === "file" ? title(clip()) : clip().text.trim().slice(0, 300)}
+                {title(clip())}
               </Text>
             )}
           </View>
         </View>
       ) : view() === "grid" ? (
-        <View class={active() ? `${CARD_TILE} border-primary` : `${CARD_TILE} border-card`}>
+        <View class={active() ? `${CARD_TILE} ${CARD_ON}` : `${CARD_TILE} ${CARD_OFF}`}>
           {clip().kind === "color" ? (
             <View class="flex-1 rounded-lg border border-border" style={{ backgroundColor: clip().text.trim() }} />
           ) : (
@@ -463,7 +461,7 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
           </View>
         </View>
       ) : (
-      <View class={active() ? `${CARD} border-primary` : `${CARD} border-card`}>
+      <View class={active() ? `${CARD} ${CARD_ON}` : `${CARD} ${CARD_OFF}`}>
         {clip().kind === "color" ? (
           <View class="h-[22px] flex-row items-center gap-2">
             <View class="w-4 h-4 rounded-full border border-border" style={{ backgroundColor: clip().text.trim() }} />
@@ -679,7 +677,7 @@ function Bubble() {
     return Math.round(Math.max(60, Math.min(320, (w * size.height) / size.width)));
   };
   return (
-    <View class="w-[360px] rounded-(--radius) border border-border bg-card p-3 gap-2" style={{ opacity: settings().opacity }}>
+    <View class="w-[360px] rounded-2xl border border-border bg-card p-3 gap-2 shadow-md" style={{ opacity: settings().opacity }}>
       {clip()?.kind === "image" ? (
         <Image src={clip()!.text} class="rounded-(--radius)" style={{ height: imageHeight(), objectFit: "contain" }} />
       ) : (
@@ -769,7 +767,7 @@ function Panel() {
   // they are bound only while nothing is (the search field keeps them, so the list moves as one searches).
   effect(() => {
     if (typing()) return;
-    return keymap.bind(
+    return bindKeys(
     {
       up: () => !typing() && move(-1),
       down: () => !typing() && move(1),
@@ -782,8 +780,8 @@ function Panel() {
     );
   });
   // Left and right move the caret while a field is typed in, and change tab otherwise. F opens the search, Space the preview.
-  keymap.bind({ left: () => moveTab(-1), right: () => moveTab(1) }, { repeat: true });
-  keymap.bind({
+  bindKeys({ left: () => moveTab(-1), right: () => moveTab(1) }, { repeat: true });
+  bindKeys({
     f: () => {
       naming.set(false);
       searching.set(true);
@@ -805,9 +803,9 @@ function Panel() {
     "mod+shift+s": () => current() && void saveToDisk(current()!),
   });
   // Return pastes; in a field it is the field's (the search field pastes on submit, the name fields save).
-  keymap.bind({ enter: () => !typing() && void choose(current(), true) });
+  bindKeys({ enter: () => !typing() && void choose(current(), true) });
   // Escape steps back one thing at a time; ⌘↩ saves the editor or copies the selection.
-  keymap.bind(
+  bindKeys(
     {
       escape: () => {
         if (naming()) naming.set(false);
@@ -825,7 +823,7 @@ function Panel() {
   );
   effect(() => {
     if (typing()) return;
-    return keymap.bind(
+    return bindKeys(
     {
       pageup: () => move(-8),
       pagedown: () => move(8),
@@ -853,7 +851,7 @@ function Panel() {
   });
 
   return (
-    <View class="flex-1 bg-background" style={{ opacity: settings().opacity }}>
+    <View class="flex-1 bg-background/70" style={{ opacity: settings().opacity }}>
       {/* Title bar: the tabs after the window controls, and + to make a collection */}
       <View class="h-11 flex-row items-center pl-[76px] pr-2" desktop={{ windowDrag: true }}>
         {naming() ? (
@@ -990,25 +988,19 @@ function Panel() {
           </Text>
         </View>
       )}
-      {/* Key hints, a guide for new users; × hides them, the settings menu shows them again */}
-      {settings().showHints ? (
-        <View class="mx-3 mb-1 flex-row items-center gap-x-3 gap-y-1 flex-wrap rounded-(--radius) bg-card px-3 py-2">
-          <Hint keys="↑↓" label="选择" />
-          <Hint keys="↩" label="粘贴" />
-          <Hint keys="空格" label="预览" />
-          <Hint keys="←→" label="收藏夹" />
-          <Hint keys="F" label="搜索" />
-          <Hint keys="⇧↑↓" label="多选" />
-          <Hint keys="⌘P" label="收藏" />
-          <Hint keys="⌘S" label="放入收藏夹" />
-          <Hint keys="⌘E" label="编辑" />
-          <Hint keys="⌘Z" label="撤销删除" />
+      {/* Key hints for new users: a few at a time; a shortcut used a few times makes way for the next. × hides them. */}
+      {hintsToShow().length > 0 ? (
+        <View class="h-8 mx-3 flex-row items-center gap-3 rounded-full bg-card/55 pl-3 pr-1">
+          {hintsToShow().map((h) => (
+            <Hint keys={h.keys} label={h.label} />
+          ))}
+          <View class="flex-1" />
           <View
             role="button"
             testID="hide-hints"
-            tooltip="不再显示（可在设置里打开）"
+            tooltip="不再显示（可在设置里重新打开）"
             onPress={() => saveSettings({ showHints: false })}
-            class="absolute top-1 right-1 w-5 h-5 items-center justify-center rounded-full hover:bg-accent"
+            class="w-6 h-6 items-center justify-center rounded-full hover:bg-accent"
           >
             <Icon name="x" size={11} color="tertiary" />
           </View>
@@ -1102,6 +1094,10 @@ function Panel() {
                   checked: settings().showHints,
                   onSelect: () => saveSettings({ showHints: !settings().showHints }),
                 },
+                {
+                  label: "从头再教一遍快捷键",
+                  onSelect: () => saveSettings({ showHints: true, hintUses: {} }),
+                },
               ],
               e.pagePosition,
             )
@@ -1128,6 +1124,60 @@ const RETENTIONS: { days: number; label: string }[] = [
   { days: 30, label: "1 个月前的" },
   { days: 90, label: "3 个月前的" },
 ];
+
+/** The shortcuts the hint row teaches, in the order a new user needs them. */
+const HINTS: { id: string; keys: string; label: string; strokes: string[] }[] = [
+  { id: "select", keys: "↑↓", label: "选择", strokes: ["up", "down"] },
+  { id: "paste", keys: "↩", label: "粘贴", strokes: ["enter"] },
+  { id: "preview", keys: "空格", label: "预览", strokes: ["space"] },
+  { id: "search", keys: "F", label: "搜索", strokes: ["f", "mod+f"] },
+  { id: "tabs", keys: "←→", label: "切换收藏夹", strokes: ["left", "right", "tab"] },
+  { id: "pin", keys: "⌘P", label: "收藏", strokes: ["mod+p"] },
+  { id: "quick", keys: "⌘1-9", label: "快速粘贴", strokes: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `mod+${n}`) },
+  { id: "file", keys: "⌘S", label: "放入收藏夹", strokes: ["mod+s"] },
+  { id: "multi", keys: "⇧↑↓", label: "多选", strokes: ["shift+up", "shift+down"] },
+  { id: "plain", keys: "⌥↩", label: "纯文本粘贴", strokes: ["alt+enter"] },
+  { id: "edit", keys: "⌘E", label: "编辑", strokes: ["mod+e"] },
+  { id: "title", keys: "⌘T", label: "标题", strokes: ["mod+t"] },
+  { id: "undo", keys: "⌘Z", label: "撤销删除", strokes: ["mod+z"] },
+  { id: "new", keys: "⌘N", label: "新建片段", strokes: ["mod+n"] },
+];
+/** A shortcut used this many times is learned and leaves the hint row. */
+const LEARNED_AFTER = 3;
+/** How many hints show at a time. */
+const HINTS_SHOWN = 3;
+const HINT_OF = new Map(HINTS.flatMap((h) => h.strokes.map((k) => [k, h.id] as const)));
+
+/** The next few shortcuts not learned yet; none once all are (or the user hid the row). */
+const hintsToShow = computed(() => {
+  if (!settings().showHints) return [];
+  const uses = settings().hintUses;
+  return HINTS.filter((h) => (uses[h.id] ?? 0) < LEARNED_AFTER).slice(0, HINTS_SHOWN);
+});
+
+/** Counts a use of a shortcut towards learning it. */
+function learn(stroke: string): void {
+  const id = HINT_OF.get(stroke);
+  if (!id) return;
+  const uses = settings().hintUses;
+  const n = uses[id] ?? 0;
+  if (n >= LEARNED_AFTER) return;
+  saveSettings({ hintUses: { ...uses, [id]: n + 1 } });
+}
+
+/** `keymap.bind` that counts each shortcut used towards its hint. */
+function bindKeys(map: Record<string, (e: { keystroke: string }) => unknown>, options?: KeyBindingOptions) {
+  const taught = Object.fromEntries(
+    Object.entries(map).map(([k, fn]) => [
+      k,
+      (e: { keystroke: string }) => {
+        learn(k);
+        fn(e);
+      },
+    ]),
+  );
+  return keymap.bind(taught, options);
+}
 
 /** How opaque the panel can be made (the settings button). */
 const OPACITIES = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
@@ -1231,7 +1281,7 @@ function App() {
           ? { label: `重启以更新到 ${pendingUpdate()}`, onSelect: restartToUpdate }
           : { label: "检查更新…", onSelect: checkNow },
         { type: "separator" },
-        { label: "清空历史（保留置顶）", onSelect: clearUnpinned },
+        { label: "清空历史（保留收藏和收藏夹）", onSelect: clearUnpinned },
         { type: "separator" },
         { label: "退出 PasteBox", shortcut: "mod+q", onSelect: () => Application.quit() },
       ],

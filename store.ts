@@ -48,6 +48,8 @@ export interface Settings {
   opacity: number;
   /** The row of key hints above the bottom bar (a guide for new users; it can be hidden). */
   showHints: boolean;
+  /** How many times each shortcut of the hints was used: one used often enough is not hinted any more. */
+  hintUses: Record<string, number>;
   /** Paste as plain text by default (⌥↩ does the other). */
   pastePlain: boolean;
   /** Apps whose copies are not recorded, added by the user. */
@@ -65,6 +67,7 @@ export const settings = signal<Settings>({
   view: "compact",
   opacity: 1,
   showHints: true,
+  hintUses: {},
   pastePlain: false,
   ignoredApps: [],
   retentionDays: 0,
@@ -493,8 +496,6 @@ export const visible = computed(() => {
   let list = history();
   if (f === "pinned") list = list.filter((c) => c.pinned);
   else if (f !== "all") list = folderOrder(list.filter((c) => c.folder === f));
-  if (q) list = list.filter((c) => matches(c, q));
-  // A collection keeps the user's order; elsewhere favorites come first, then the most recent.
-  if (f !== "all" && f !== "pinned") return list;
-  return [...list.filter((c) => c.pinned), ...list.filter((c) => !c.pinned)];
+  // A collection keeps the user's order; elsewhere the most recent first. Favorites are not pinned to the top.
+  return q ? list.filter((c) => matches(c, q)) : list;
 });

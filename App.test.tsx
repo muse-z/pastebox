@@ -42,7 +42,7 @@ test("recognizes copied image files", () => {
   if (isImageFile("file:///x.pdf") || isImageFile("file:///dir")) throw new Error("non-image recognized as image");
 });
 
-import { add, addFolder, clearUnpinned, filter, folders, history, removeFolder, setFolder, visible } from "./store";
+import { add, addFolder, clearUnpinned, filter, folders, history, removeFolder, setFolder, togglePin, visible } from "./store";
 
 test("a collection holds the clips put in it, and keeps them when history is cleared", () => {
   add("text", "keep me");
@@ -160,4 +160,13 @@ test("old clips go with a retention, favorites stay", () => {
 test("plain text drops trailing spaces and blank lines around", () => {
   expect(plainText("\n\n  第一行   \r\n第二行\t\n\n")).toBe("  第一行\n第二行");
   expect(settings().openState).toBe("resetOnNew");
+});
+
+test("favorites stay where they were copied, not at the top", () => {
+  history.set([]);
+  add("text", "older favorite");
+  add("text", "newer");
+  togglePin(history().find((c) => c.text === "older favorite")!.id);
+  filter.set("all");
+  expect(visible().map((c) => c.text)).toEqual(["newer", "older favorite"]);
 });
