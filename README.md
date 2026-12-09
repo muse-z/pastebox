@@ -1,44 +1,207 @@
 # PasteBox
 
-一个用 [nsh](https://nsh.dev/zh-CN) 写的 macOS 剪贴板历史工具，交互参考 PasteNow：常驻菜单栏，按快捷键弹出面板，键盘选择、一键粘贴回当前 App。
+English | [简体中文](README.zh-CN.md)
 
-## 功能
+PasteBox is a clipboard history for macOS. It lives in the menu bar and keeps the text, links, pictures and files you copy. Press `⌘⇧V` and a panel opens next to the pointer; pick an item with the keyboard, press Return, and it is pasted into the app you were using.
 
-- 自动记录文本、链接、颜色、代码、文件、图片：截图和微信 / Finder / 浏览器里复制的图片文件都按图片记录，副本存到 `images/` 目录，重启后还在，同一张图只记一次；粘贴回去是图片本身
-- `⌘⇧V` 呼出 / 关闭面板（任意 App 内都能按），面板出现在鼠标所在位置，靠近屏幕边缘时自动翻到另一侧；从 Finder / 聚焦搜索再次打开 App 也会弹出面板
-- 顶部是「全部」「收藏」和自定义收藏夹；右上角 `+` 新建收藏夹或文本片段（常用语模板，`⌘N`），右键条目可以放入某个收藏夹，右键收藏夹可以左右移动或删除；收藏和收藏夹里的条目清空历史时不会删掉
-- `←→`（或 `⇥`）在收藏夹之间切换，`⌘←` / `⌘→` 跳到第一个 / 最后一个，`⌥←` / `⌥→` 移动当前收藏夹的位置；收藏夹里用 `⌥↑` / `⌥↓` 手动排序
-- 选中图片或较长的文字时，面板旁边弹出气泡预览完整内容；`空格` 对任何条目打开 / 关闭预览
-- `⌘T` 给条目起标题（列表里显示标题，搜索也能搜到），`⌘E` 编辑文本，`⌘⇧S` 保存到「下载」
-- `⇧↑↓` 或 Shift 点击多选，可以合并粘贴（每项一行、短横线列表、编号列表）、批量放入收藏夹、批量删除；删除后 `⌘Z` 撤销
-- 文件条目右键可以「在访达中显示」「复制完整路径」
-- 记录每条内容是从哪个 App 复制的，丰富列表和网格视图里显示那个 App 的图标（简洁列表不显示）；只记纯文本，不保留文字样式
-- 左下角切换三种视图：简洁列表（每条一行）、丰富列表（来源 App 图标、一行内容加时间）、网格视图；右下角设置里可以调整面板透明度
-- 面板底部栏中间一次显示 3 个还没学会的快捷键；某个快捷键用满 3 次就换成下一个，全部学会后固定显示粘贴、预览、搜索；暂停、多选、搜索时这里改为显示状态（已暂停记录、已选 N 项、找到 N 项）；设置里可以关掉提示或「从头再教一遍」
-- 面板打开后按 `F`（或 `⌘F`）搜索当前标签下的内容（标题、正文、文件名、来源 App），多个词用空格隔开时要全部命中；`Esc` 退出搜索
-- `↑↓` 选择，`⌘↑` / `⌘↓` 到顶 / 到底，`↩` 粘贴到之前的 App，`⌥↩` 以纯文本粘贴（去掉每行末尾的空格和首尾空行），`⌘↩` / `⌘C` 只复制不粘贴，`⌘1–9` 快速粘贴
-- `⌘P` 收藏，`⌘⌫` 删除，右键条目弹出菜单
-- 菜单栏图标：暂停记录、开关自动粘贴、清空历史、退出
-- 不打开面板也能用的快捷键：`⌃⌥⌘V` 以纯文本粘贴最近一项，`⌃⌥⌘P` 暂停 / 恢复记录
-- 右下角设置：透明度、默认以纯文本粘贴、打开面板时（保持上次状态 / 有新内容时回到顶部 / 每次回到顶部）、自动清理历史（1 天 / 1 周 / 1 个月 / 3 个月前的，收藏和收藏夹里的不清理）、不记录的 App（右键条目「不再记录来自…」加入）
-- 自动更新：启动后和之后每 6 小时检查一次 GitHub Releases，有新版本就在后台下载，退出 PasteBox 时替换安装；菜单栏里也可以「检查更新…」
-- 不记录密码：密码管理器（1Password、Bitwarden、「密码」App 等）复制的内容，以及标记为隐藏的剪贴板内容都会跳过
-- `⌘S` 把选中的条目放入某个收藏夹；菜单栏里可以设置开机时启动
-- 最多 300 条，保存在 `~/Library/Application Support/dev.local.pastebox/`
+Built with [nsh](https://nsh.dev); its interaction follows PasteNow. The interface is in Chinese.
 
-## 开发
+- [Install](#install)
+- [First steps](#first-steps)
+- [Everyday use](#everyday-use)
+- [Shortcuts](#shortcuts)
+- [Favorites and collections](#favorites-and-collections)
+- [Settings](#settings)
+- [Privacy and data](#privacy-and-data)
+- [Updating and uninstalling](#updating-and-uninstalling)
+- [Troubleshooting](#troubleshooting)
+- [Development and releases](#development-and-releases)
+
+## Install
+
+Requires a Mac with Apple silicon (M series).
+
+1. Download `PasteBox-<version>-macos-aarch64.tar.gz` from [Releases](https://github.com/muse-z/pastebox/releases/latest) and double-click it to unpack.
+2. Drag `PasteBox.app` into the Applications folder.
+3. PasteBox is not notarized by Apple, so macOS blocks it the first time. Remove the download mark in Terminal, then open it:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/PasteBox.app
+   ```
+
+   Or double-click it once, and when it is blocked, click **Open Anyway** at the bottom of **System Settings → Privacy & Security**.
+
+Once open, PasteBox shows only a clipboard icon in the menu bar; it has no Dock icon.
+
+## First steps
+
+1. **Allow automatic pasting.** After you pick an item, PasteBox switches back to your app and presses `⌘V` for you, which needs the Accessibility permission. Turn PasteBox on in **System Settings → Privacy & Security → Accessibility** (the menu bar icon's 授予辅助功能权限… item opens it). Without the permission, the item is still put on the clipboard; you press `⌘V` yourself.
+2. **Launch at login.** Check 开机时启动 in the menu bar icon's menu. Otherwise, what you copy after a restart and before you open PasteBox is not recorded.
+3. **Try it.** Copy some text, press `⌘⇧V` in any text field, press Return: it is pasted.
+
+## Everyday use
+
+**Open the panel.** Press `⌘⇧V` in any app. The panel opens next to the pointer, flipping to the other side near a screen edge. Press it again or press `Esc` to close it. The menu bar icon's 打开剪贴板历史 item opens it too.
+
+**Pick and paste.** `↑` `↓` select, `↩` pastes into the app you were in. `⌘1`–`⌘9` paste items 1–9 directly. To copy without pasting, use `⌘↩` or `⌘C`.
+
+**Preview.** Long text and pictures that do not fit their row show in full beside the panel when selected; `Space` turns the preview on or off for any item.
+
+**Search.** With the panel open, press `F` and type. Separate words with spaces: an item matches only when it has all of them, in any order. Search looks in titles, text, file names and the app an item came from. `Esc` leaves the search.
+
+**Select several.** `⇧↑` `⇧↓`, or Shift-click, selects several items. Then:
+
+- `↩` pastes them as one text, one item per line
+- the right-click menu joins them as a dash list (`- `) or a numbered list (`1. `)
+- `⌘S` puts them all in a collection, `⌘⌫` deletes them all
+
+**Work with an item.**
+
+- `⌘T` gives it a title, such as "weekly report opening"; the list shows the title, and search finds it
+- `⌘E` edits its text; `⌘↩` saves
+- `⌘⇧S` saves the text or picture to Downloads
+- for a file, the right-click menu shows it in Finder or copies its full path
+- `⌘⌫` deletes it; `⌘Z` brings it back
+
+**Plain text.** `⌥↩` pastes as plain text: trailing spaces on each line and blank lines at the start and end are removed. Without opening the panel, `⌃⌥⌘V` pastes the newest item as plain text into the current app.
+
+**Three views**, switched at the panel's bottom left:
+
+| View | Good for |
+| --- | --- |
+| Compact list | Seeing the most items: one line of text with its length and age |
+| Rich list | The icon of the app each item came from, and thumbnails for pictures |
+| Grid | Two columns of tiles, for finding screenshots and pictures |
+
+The bottom of the panel suggests a few shortcuts you have not used yet; one used three times makes way for the next.
+
+## Shortcuts
+
+**Anywhere**
+
+| Keys | Action |
+| --- | --- |
+| `⌘⇧V` | Open or close the panel |
+| `⌃⌥⌘V` | Paste the newest item as plain text |
+| `⌃⌥⌘P` | Pause or resume recording |
+
+**In the panel**
+
+| Keys | Action |
+| --- | --- |
+| `↑` `↓` | Select |
+| `⌘↑` `⌘↓` | First / last item |
+| `↩` | Paste |
+| `⌥↩` | Paste as plain text (the original, when plain text is the default) |
+| `⌘↩` `⌘C` | Copy without pasting |
+| `⌘1`–`⌘9` | Paste item 1–9 |
+| `Space` | Preview on or off |
+| `F` `⌘F` | Search |
+| `←` `→` `⇥` | Switch tab |
+| `⌘←` `⌘→` | First / last tab |
+| `⇧↑` `⇧↓` | Select several |
+| `⌘P` | Favorite or unfavorite |
+| `⌘S` | Put in a collection |
+| `⌘T` | Title |
+| `⌘E` | Edit text |
+| `⌘N` | New snippet |
+| `⌘⇧S` | Save to Downloads |
+| `⌘⌫` | Delete |
+| `⌘Z` | Undo delete |
+| `⌥↑` `⌥↓` | Move the item up or down in a collection |
+| `⌥←` `⌥→` | Move the current collection's tab left or right |
+| `Esc` | Step back: preview, selection, search, then close the panel |
+
+## Favorites and collections
+
+The tabs at the top are 全部 (all), 收藏 (favorites) and the collections you make.
+
+- **Favorites.** Press `⌘P` on an item; a star appears beside it. Favoriting only marks an item; it does not move it to the top.
+- **Collections.** Click `+` at the top right → 新建收藏夹… (new collection). Put items in with `⌘S` or the right-click menu. You set the order inside a collection with `⌥↑` `⌥↓`. Right-click a collection's tab to move or delete it; deleting a collection keeps its items.
+- **Snippets.** Click `+` → 新建文本片段… (new snippet), or press `⌘N`, and write text you reuse, such as a reply template. While a collection is shown, the new snippet goes into it.
+
+Favorites and items in collections are never removed by the 300-item limit, by clearing the history or by automatic cleanup.
+
+## Settings
+
+**The gear at the panel's bottom right**
+
+| Setting | What it does |
+| --- | --- |
+| 透明度 Opacity | Opaque shows a frosted panel; lower values let the windows behind show through |
+| 默认以纯文本粘贴 Paste as plain text by default | `↩` pastes plain text and `⌥↩` the original |
+| 打开面板时 When the panel opens | Keep the last state / go to the top when something new was copied (default) / always go to the top |
+| 自动清理历史 Clear history automatically | Never (default), or items older than 1 day, 1 week, 1 month or 3 months |
+| 不记录的 App Excluded apps | The apps you excluded; click one to record it again |
+| 显示快捷键提示 / 从头再教一遍快捷键 | Show the shortcut hints / start them over |
+
+**The menu bar icon**: paste the newest item as plain text, pause recording, paste after choosing, launch at login, grant the Accessibility permission, check for updates, clear the history (keeping favorites and collections), quit.
+
+## Privacy and data
+
+- **No passwords.** Copies from 1Password, Bitwarden, LastPass, Dashlane, Enpass, Keychain Access and the Passwords app are skipped, and so is anything another app marks as concealed on the clipboard.
+- **Exclude an app.** Right-click an item that came from it and choose 不再记录来自「…」的内容 (stop recording this app).
+- **Stays on your Mac.** The history is never uploaded. The only network use is checking GitHub for a new version.
+- **Plain text only.** Formatted text is kept as its text, without fonts or colors.
+- **Where it is.** `~/Library/Application Support/dev.local.pastebox/`, pictures in its `images/` folder. Up to 300 items are kept; beyond that the oldest item that is not a favorite or in a collection goes.
+
+## Updating and uninstalling
+
+**Updating.** PasteBox checks [Releases](https://github.com/muse-z/pastebox/releases) when it starts and every 6 hours. A new version downloads in the background and replaces the app when PasteBox quits; the next start opens it. Once it is downloaded, the menu bar shows 重启以更新到 x.x.x (restart to update) to update at once; 检查更新… checks by hand.
+
+**Uninstalling.** Choose 退出 PasteBox (quit) in the menu bar icon's menu, then delete the app and its data:
 
 ```bash
-nsh run . --target macos   # 热重载开发
-nsh check                  # 类型检查
-nsh test                   # 测试
-nsh package --target macos # 打包到 .nsh/out/PasteBox.app
-./scripts/install.sh       # 检查粘贴小助手脚本、打包、用本机签名证书签名并装到 /Applications
-./scripts/release.sh 1.2.0 "改了什么"  # 发布新版本到 GitHub Releases，已安装的 PasteBox 会自动更新
+rm -rf /Applications/PasteBox.app ~/Library/Application\ Support/dev.local.pastebox
 ```
 
-## 自动粘贴权限
+Then remove PasteBox from **System Settings → Privacy & Security → Accessibility**.
 
-选中条目后会切回之前的 App 并模拟按下 `⌘V`（由一个随 App 常驻的小助手进程完成，所以很快）。第一次使用时，到「系统设置 → 隐私与安全性 → 辅助功能」里允许 PasteBox（菜单栏里有「授予辅助功能权限…」可以直接跳过去）。没开这个权限时，内容照样会复制到剪贴板，只是要自己按 `⌘V`。
+## Troubleshooting
 
-每次打包默认是临时签名，签名一变系统就会收回这个权限。`scripts/install.sh` 用本机钥匙串 `pastebox-signing` 里的自签名证书「PasteBox Local Signing」签名，签名固定，更新后不用重新授权。
+**`⌘⇧V` does nothing**
+
+Check that the PasteBox icon is in the menu bar; if not, open PasteBox from Applications. If the icon is there, another app probably uses `⌘⇧V` too, often another clipboard tool (PasteNow, Meso, Raycast). Turn off or change its shortcut, or quit it. Meanwhile the menu bar icon's 打开剪贴板历史 item opens the panel.
+
+**The item is copied but not pasted**
+
+The Accessibility permission is off or no longer valid. Check PasteBox in **System Settings → Privacy & Security → Accessibility**; if it is on and still does not work, remove PasteBox from the list (`-`), add it again (`+`), then quit and reopen PasteBox.
+
+**An update asks for the Accessibility permission again**
+
+macOS remembers the permission by the app's signature. Versions from Releases share one certificate, so updates keep it. If you change the code and package it with `nsh package` yourself, the signature changes and the permission is lost; add PasteBox again as above.
+
+**Something I copied is missing**
+
+Check whether 暂停记录 (pause recording) is checked in the menu bar icon's menu, and whether the app is under 不记录的 App (excluded apps). Copies from password managers are not recorded.
+
+## Development and releases
+
+Needs [nsh](https://nsh.dev); releasing also needs Node.js and the [GitHub CLI](https://cli.github.com) (`gh`), logged in.
+
+```bash
+nsh run . --target macos   # develop with hot reload
+nsh check                  # type check
+nsh test                   # tests
+./scripts/install.sh       # package, sign, install to /Applications and start
+./scripts/release.sh 1.2.0 "What changed"  # publish a version; installed copies update to it
+```
+
+`scripts/release.sh` checks the working tree is clean and on `main`; sets the version in `nsh.json` and raises the build number; runs the checks and tests; packages and signs the app; writes the signed update manifest; commits, tags `v<version>` and pushes; creates the GitHub release; and installs it here. Set `PASTEBOX_SKIP_INSTALL=1` to skip the local install, to test that an installed copy updates itself.
+
+**Code**
+
+| File | What it holds |
+| --- | --- |
+| `App.tsx` | The panel, the preview bubble, the menu bar icon, the shortcuts |
+| `store.ts` | History, collections, settings, the clipboard monitor, search |
+| `paste.ts` | The long-running helper process: reads the pointer and the front app, switches back and presses `⌘V`, gets the source app's icon |
+| `images.ts` | Saving and deleting pictures, saving to Downloads |
+| `updates.ts` | Checking for and installing updates from GitHub Releases |
+| `place.ts` | Where the panel opens next to the pointer |
+| `scripts/check-helper.mjs` | Runs the helper script as the app builds it, so a syntax error fails before packaging |
+
+**Signing and keys.** Both stay on the publisher's Mac, never in the repository.
+
+- The code signing certificate "PasteBox Local Signing", in the keychain `~/Library/Keychains/pastebox-signing.keychain-db`. It keeps every version's signature the same, so updates keep the Accessibility permission. Without it, `install.sh` falls back to an ad hoc signature and says so, and `release.sh` refuses to publish.
+- The update signing key `~/Library/Application Support/pastebox-signing/update.secret`, matching `updater.publicKey` in `nsh.json`. The app accepts only update manifests signed with it. Never commit or share it.
