@@ -981,25 +981,7 @@ function Panel() {
           </Text>
         </View>
       )}
-      {/* Key hints for new users: a few at a time; a shortcut used a few times makes way for the next. × hides them. */}
-      {hintsToShow().length > 0 ? (
-        <View class="h-8 mx-3 flex-row items-center gap-3 rounded-full bg-card/55 pl-3 pr-1">
-          {hintsToShow().map((h) => (
-            <Hint keys={h.keys} label={h.label} />
-          ))}
-          <View class="flex-1" />
-          <View
-            role="button"
-            testID="hide-hints"
-            tooltip="不再显示（可在设置里重新打开）"
-            onPress={() => saveSettings({ showHints: false })}
-            class="w-6 h-6 items-center justify-center rounded-full hover:bg-accent"
-          >
-            <Icon name="x" size={11} color="tertiary" />
-          </View>
-        </View>
-      ) : null}
-      {/* Bottom bar: the view switch, and how many clips there are */}
+      {/* Bottom bar: the view switch, a few shortcuts (or what is going on: paused, picked, found), the settings */}
       <View class="h-9 flex-row items-center px-2">
         <View
           role="button"
@@ -1022,16 +1004,12 @@ function Panel() {
         >
           <Icon name={view() === "grid" ? "grid" : "list"} size={15} color="muted-foreground" />
         </View>
-        <View class="flex-1 items-center">
-          <Text class="text-xs leading-[18px] text-muted-foreground">
-            {[
-              settings().paused ? "已暂停" : "",
-              marked().length > 1 ? `已选 ${marked().length} 项` : "",
-              `${visible().length.toLocaleString()} 个项目`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
+        <View class="flex-1 flex-row items-center justify-center gap-3">
+          {status() ? (
+            <Text class="text-xs leading-[18px] text-muted-foreground">{status()}</Text>
+          ) : (
+            hintsToShow().map((h) => <Hint keys={h.keys} label={h.label} />)
+          )}
         </View>
         <View
           role="button"
@@ -1145,7 +1123,19 @@ const HINT_OF = new Map(HINTS.flatMap((h) => h.strokes.map((k) => [k, h.id] as c
 const hintsToShow = computed(() => {
   if (!settings().showHints) return [];
   const uses = settings().hintUses;
-  return HINTS.filter((h) => (uses[h.id] ?? 0) < LEARNED_AFTER).slice(0, HINTS_SHOWN);
+  const fresh = HINTS.filter((h) => (uses[h.id] ?? 0) < LEARNED_AFTER);
+  // Once all are learned, the everyday three stay as a reminder.
+  return (fresh.length > 0 ? fresh : HINTS.filter((h) => ["paste", "preview", "search"].includes(h.id))).slice(0, HINTS_SHOWN);
+});
+
+/** What the bottom bar says instead of the hints while something is going on. */
+const status = computed(() => {
+  const parts = [
+    settings().paused ? "已暂停记录" : "",
+    marked().length > 1 ? `已选 ${marked().length} 项` : "",
+    query().trim() ? `找到 ${visible().length} 项` : "",
+  ].filter(Boolean);
+  return parts.join("，");
 });
 
 /** Counts a use of a shortcut towards learning it. */
