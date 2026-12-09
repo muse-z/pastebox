@@ -324,14 +324,14 @@ function overflows(clip: Clip): boolean {
   const t = clip.text.trim();
   const lines = t.split("\n").length;
   if (view() === "compact") return lines > 1 || textWidth(t) > 18;
-  if (view() === "rich") return lines > 1 || textWidth(t) > 14;
+  if (view() === "rich") return lines > 1 || textWidth(t) > 11;
   return lines > 4 || textWidth(t) > 30;
 }
 
 /** A card's height with the gap under it: the bubble is placed by the cards above the selected one. */
 function rowHeight(_clip: Clip): number {
   // Every card of a view is as tall as the others, a picture's too.
-  return view() === "rich" ? 8 + 4 + 24 + 16 + 22 : 8 + 4 + 24 + 22 + 6 + 18;
+  return view() === "rich" ? 8 + 56 : 8 + 4 + 24 + 22 + 6 + 18;
 }
 
 /** How far down the list the selected clip's card starts. */
@@ -374,7 +374,7 @@ function footnote(clip: Clip): string {
 }
 
 const CARD = "flex-1 rounded-2xl border-2 px-4 py-3 gap-1.5";
-const CARD_RICH = "flex-1 flex-row items-center gap-3 rounded-2xl border-2 pl-4 pr-4 py-3";
+const CARD_RICH = "flex-1 flex-row items-center gap-3 rounded-2xl border-2 px-4";
 const CARD_TILE = "flex-1 rounded-2xl border-2 p-2.5 gap-1.5";
 /** A card over the frosted panel: see-through until it is selected (or hovered), then solid with a blue outline. */
 const CARD_ON = "border-primary bg-card shadow-sm";
@@ -410,39 +410,32 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
           <Image src={clip().text} class="flex-1" style={{ objectFit: "none", objectPosition: "left top" }} />
         </View>
       ) : view() === "rich" ? (
+        // One row on one center line: where it came from, what it is, when.
         <View class={active() ? `${CARD_RICH} ${CARD_ON}` : `${CARD_RICH} ${CARD_OFF}`}>
-          {/* Level with the text line, under the time. */}
-          <View class="self-end h-[22px] justify-center">
-            <SourceIcon clip={clip} size={26} />
-          </View>
-          <View class="flex-1">
-            {/* Over a picture the time floats in the corner, so the picture centers in the whole card. */}
-            <View
+          <SourceIcon clip={clip} size={24} />
+          {clip().kind === "image" ? (
+            <View class="flex-1 flex-row items-center gap-2.5">
+              <View class="w-16 h-9 rounded-md overflow-hidden border border-border bg-background">
+                <Image src={clip().text} class="flex-1" style={{ objectFit: "cover", objectPosition: "top" }} />
+              </View>
+              <Text class="line-clamp-1 text-xs leading-4 text-muted-foreground">{footnote(clip())}</Text>
+            </View>
+          ) : (
+            <Text
               class={
-                clip().kind === "image"
-                  ? "absolute top-0 right-0 z-10 h-4 flex-row items-center gap-1"
-                  : "h-4 flex-row items-center justify-end gap-1"
+                clip().title
+                  ? "flex-1 line-clamp-1 text-[15px] leading-[22px] font-semibold text-foreground"
+                  : clip().kind === "code"
+                    ? "flex-1 line-clamp-1 text-[13px] leading-[22px] font-mono text-foreground"
+                    : "flex-1 line-clamp-1 text-[15px] leading-[22px] text-foreground"
               }
             >
-              {clip().title && clip().kind !== "image" ? (
-                <Text class="flex-1 line-clamp-1 text-[11px] leading-4 font-semibold text-muted-foreground">{clip().title}</Text>
-              ) : null}
-              {clip().pinned ? <Icon name="star" size={11} color="warning" /> : null}
-              <Text class="text-xs leading-4 text-muted-foreground">{clockTime(clip().usedAt)}</Text>
-            </View>
-            {clip().kind === "image" ? (
-              <Image src={clip().text} class="h-[38px] rounded-md" style={{ objectFit: "contain", objectPosition: "left center" }} />
-            ) : (
-              <Text
-                class={
-                  clip().kind === "code"
-                    ? "h-[22px] line-clamp-1 text-[13px] leading-[22px] font-mono text-foreground"
-                    : "h-[22px] line-clamp-1 text-[15px] leading-[22px] text-foreground"
-                }
-              >
-                {title(clip())}
-              </Text>
-            )}
+              {clip().title ?? title(clip())}
+            </Text>
+          )}
+          <View class="flex-row items-center gap-1">
+            {clip().pinned ? <Icon name="star" size={11} color="warning" /> : null}
+            <Text class="text-xs leading-4 text-muted-foreground">{clockTime(clip().usedAt)}</Text>
           </View>
         </View>
       ) : view() === "grid" ? (
