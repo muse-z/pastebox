@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PasteBox — Mac のクリップボード履歴</title>
+<meta name="description" content="PasteBox は macOS のメニューバーに常駐するクリップボード履歴です。⌘⇧V でポインタの横にパネルが開き、項目を選んで Return を押すと元のアプリにペーストされます。">
+<link rel="icon" type="image/png" href="../assets/favicon-64.png">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<link rel="alternate" hreflang="zh-CN" href="https://muse-z.github.io/pastebox/">
+<link rel="alternate" hreflang="en" href="https://muse-z.github.io/pastebox/en/">
+<link rel="alternate" hreflang="ja" href="https://muse-z.github.io/pastebox/ja/">
+<link rel="alternate" hreflang="ko" href="https://muse-z.github.io/pastebox/ko/">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main">本文へ移動</a>
+
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="#top"><img src="../assets/favicon-64.png" alt="" width="28" height="28">PasteBox</a>
+    <nav aria-label="ページ内">
+      <a href="#how">使い方</a>
+      <a href="#features">機能</a>
+      <a href="#keys">ショートカット</a>
+      <a href="#privacy">プライバシー</a>
+      <a href="#faq">よくある質問</a>
+    </nav>
+    <div class="lang" aria-label="言語"><a href="../" hreflang="zh-CN" lang="zh-CN">中文</a><a href="../en/" hreflang="en" lang="en">EN</a><a aria-current="page" href="./">日本語</a><a href="../ko/" hreflang="ko" lang="ko">한국어</a></div>
+    <a class="btn btn-small" href="#install">ダウンロード</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <h1>コピーしたものは、<br>キーひとつで<br>戻ってくる。</h1>
+        <p class="lede">PasteBox は Mac でコピーしたテキスト、リンク、画像、ファイルを覚えておきます。<kbd>⌘⇧V</kbd> を押すとポインタの横にパネルが開き、項目を選んで Return を押すと、使っていたアプリにペーストされます。</p>
+        <div class="cta">
+          <a class="btn" href="#install">PasteBox をダウンロード</a>
+          <a class="btn btn-ghost" href="#how">使い方を見る</a>
+        </div>
+        <ul class="badges">
+          <li>macOS · Apple シリコン</li>
+          <li>メニューバーのみ</li>
+          <li>何もアップロードしない</li>
+        </ul>
+      </div>
+
+      <figure class="stage" aria-label="操作できる PasteBox のデモ">
+        <div class="wall">
+          <div class="win" aria-hidden="true">
+            <div class="win-bar"><i></i><i></i><i></i><span>メモ</span></div>
+            <div class="win-body" id="doc"><p>週次ミーティング</p><p class="typing"><span id="out"></span><b class="caret"></b></p></div>
+          </div>
+
+          <div class="panel" id="panel" tabindex="0" role="listbox" aria-label="クリップボード履歴。↑ ↓ で選択、Return でペースト">
+            <div class="tabs" role="tablist">
+              <span class="tab on" data-tab="all">全部</span>
+              <span class="tab" data-tab="fav">收藏</span>
+              <span class="tab" data-tab="work">工作</span>
+              <span class="plus" aria-hidden="true">+</span>
+            </div>
+            <ul class="rows" id="rows"></ul>
+            <div class="bar">
+              <span><kbd>↑↓</kbd> 选择</span><span><kbd>↩</kbd> 粘贴</span><span><kbd>←→</kbd> 切换</span>
+            </div>
+          </div>
+        </div>
+        <figcaption>パネルをクリックして <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> と <kbd>↩</kbd> を試してください。アプリの表示は中国語です。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <div class="container">
+      <h2>マウスを使わずに 3 ステップ</h2>
+      <ol class="steps">
+        <li><kbd class="big">⌘C</kbd><h3>いつも通りコピー</h3><p>PasteBox はコピーするたびにバックグラウンドで記録します。最大 300 件。お気に入りとコレクション内の項目は数に含まれず、押し出されることもありません。</p></li>
+        <li><kbd class="big">⌘⇧V</kbd><h3>パネルを開く</h3><p>どのアプリでも押せます。パネルはポインタの横に開き、画面の端に近いときは反対側に出ます。</p></li>
+        <li><kbd class="big">↩</kbd><h3>選んで Return</h3><p><kbd>↑</kbd> <kbd>↓</kbd> で選び、Return を押すと PasteBox が元のアプリに戻って <kbd>⌘V</kbd> を押します。</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section alt" id="features">
+    <div class="container">
+      <h2>機能</h2>
+      <div class="features">
+        <article>
+          <h3><kbd>F</kbd> で検索</h3>
+          <p>複数の語はスペースで区切ります。すべての語を含む項目がヒットし、順番は問いません。タイトル、本文、ファイル名、コピー元のアプリが対象です。</p>
+        </article>
+        <article>
+          <h3>コレクション</h3>
+          <p>右上の + で作成し、<kbd>⌘S</kbd> で項目を入れ、<kbd>←</kbd> <kbd>→</kbd> で切り替え、<kbd>⌥↑</kbd> <kbd>⌥↓</kbd> で並べ替えます。</p>
+        </article>
+        <article>
+          <h3>3 つの表示</h3>
+          <p>コンパクトリストはいちばん多く見られ、リッチリストはコピー元アプリのアイコンと画像のサムネイルを表示し、グリッドは 2 列でスクリーンショット探しに向いています。</p>
+        </article>
+        <article>
+          <h3>まとめてペースト</h3>
+          <p><kbd>⇧↑</kbd> <kbd>⇧↓</kbd> で複数選び、Return で 1 行に 1 件ずつのテキストとしてペースト。右クリックで箇条書きや番号付きリストにもできます。</p>
+        </article>
+        <article>
+          <h3>プレーンテキスト</h3>
+          <p><kbd>⌥↩</kbd> で書式と行末の空白を取り除きます。パネルを開かずに <kbd>⌃⌥⌘V</kbd> で最新の項目をプレーンテキストでペーストします。</p>
+        </article>
+        <article>
+          <h3>スニペット</h3>
+          <p><kbd>⌘N</kbd> でよく使う返信を書き、<kbd>⌘T</kbd> でタイトルを付け、<kbd>⌘E</kbd> で本文を編集。間違えて消しても <kbd>⌘Z</kbd> で戻せます。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="keys">
+    <div class="container narrow">
+      <h2>ショートカット</h2>
+      <p class="sub">パネルの下部に、まだ使っていないショートカットがいくつか表示されます。3 回使うと次のものに替わります。</p>
+      <div class="keys">
+        <h3>どこでも</h3>
+        <dl>
+          <dt><kbd>⌘⇧V</kbd></dt><dd>パネルを開く・閉じる</dd>
+          <dt><kbd>⌃⌥⌘V</kbd></dt><dd>最新の項目をプレーンテキストでペースト</dd>
+          <dt><kbd>⌃⌥⌘P</kbd></dt><dd>記録の一時停止・再開</dd>
+        </dl>
+        <h3>パネル内</h3>
+        <dl>
+          <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>選択（長押しで連続移動）</dd>
+          <dt><kbd>↩</kbd></dt><dd>ペースト</dd>
+          <dt><kbd>⌘1</kbd>–<kbd>⌘9</kbd></dt><dd>1〜9 番目をペースト</dd>
+          <dt><kbd>Space</kbd></dt><dd>プレビューのオン・オフ</dd>
+          <dt><kbd>F</kbd></dt><dd>検索</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>コレクションの切り替え</dd>
+          <dt><kbd>⌘P</kbd></dt><dd>お気に入り</dd>
+          <dt><kbd>⌘S</kbd></dt><dd>コレクションに入れる</dd>
+          <dt><kbd>⌘⌫</kbd> / <kbd>⌘Z</kbd></dt><dd>削除 / 削除の取り消し</dd>
+          <dt><kbd>Esc</kbd></dt><dd>1 段ずつ戻り、最後にパネルを閉じる</dd>
+        </dl>
+        <p class="more">すべての一覧は<a href="https://github.com/muse-z/pastebox#shortcuts">ユーザーガイド</a>（英語）にあります。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt" id="privacy">
+    <div class="container">
+      <h2>プライバシー</h2>
+      <div class="privacy">
+        <article><h3>パスワードは記録しない</h3><p>1Password、Bitwarden、キーチェーンアクセス、パスワード App などからのコピーと、非表示として扱われた内容は記録しません。</p></article>
+        <article><h3>Mac の中だけ</h3><p>履歴はアップロードされません。通信は GitHub で新しいバージョンを確認するときだけです。</p></article>
+        <article><h3>アプリを除外</h3><p>項目を右クリックしてそのアプリの記録をやめると、以後そのアプリでのコピーは履歴に入りません。</p></article>
+        <article><h3>いつでも一時停止</h3><p><kbd>⌃⌥⌘P</kbd> で記録を止め、もう一度押すと再開します。</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="container narrow">
+      <h2>よくある質問</h2>
+      <details><summary>日本語で表示できますか？</summary><p>まだできません。メニューや表示は中国語です。<a href="https://github.com/muse-z/pastebox#readme">ユーザーガイド</a>（英語）に各項目の意味が書いてあります。</p></details>
+      <details><summary>なぜアクセシビリティの許可が必要ですか？</summary><p>項目を選んだあとに <kbd>⌘V</kbd> を代わりに押すためです。macOS はこの許可を持つアプリにしかそれを認めません。許可しなくても、項目はクリップボードに入るので自分で <kbd>⌘V</kbd> を押せます。</p></details>
+      <details><summary>⌘⇧V を押しても何も起きません</summary><p>メニューバーに PasteBox のアイコンがあるか確認してください。ある場合は、ほかのクリップボードツール（PasteNow、Meso、Raycast など）が <kbd>⌘⇧V</kbd> を使っている可能性が高いので、そちらのショートカットをオフにしてください。</p></details>
+      <details><summary>アップデートのたびに許可し直す必要はありますか？</summary><p>ありません。Releases の各バージョンは同じ証明書で署名されているので、macOS は同じアプリとして扱います。</p></details>
+      <details><summary>アップデートの方法は？</summary><p>起動時と 6 時間ごとに新しいバージョンを確認し、バックグラウンドでダウンロードして終了時に置き換えます。すぐに更新したいときは、メニューバーに出る再起動の項目を選びます。</p></details>
+      <details><summary>データはどこにありますか？</summary><p><code>~/Library/Application Support/dev.local.pastebox/</code> です。画像はその中の <code>images/</code> フォルダにあります。</p></details>
+      <details><summary>Intel Mac や Windows は？</summary><p>今のところ Apple シリコン搭載の Mac 版のみです。</p></details>
+    </div>
+  </section>
+
+  <section class="section alt" id="install">
+    <div class="container install">
+      <div class="get">
+        <img src="../assets/icon.png" alt="PasteBox のアイコン" width="112" height="112">
+        <h2>PasteBox を入手</h2>
+        <p>ダウンロードして右の手順どおりに進めれば、1 分ほどで使えます。</p>
+        <a class="btn" id="download" href="https://github.com/muse-z/pastebox/releases/latest" data-version="バージョン {v}">PasteBox をダウンロード</a>
+        <p class="meta"><span id="version"></span>Apple シリコン搭載の Mac が必要 · <a href="https://github.com/muse-z/pastebox/releases">リリースノート</a></p>
+      </div>
+      <ol class="install-steps">
+        <li><h3>展開して「アプリケーション」へ</h3><p><code>PasteBox-&lt;バージョン&gt;-macos-aarch64.tar.gz</code> をダウンロードしてダブルクリックで展開し、<code>PasteBox.app</code> を「アプリケーション」フォルダにドラッグします。</p></li>
+        <li><h3>開くのを許可する</h3><p>PasteBox は Apple の公証を受けていないため、初回はブロックされます。「ターミナル」で次を実行してください。</p>
+          <pre><code>xattr -dr com.apple.quarantine /Applications/PasteBox.app</code><button class="copy" type="button" data-copy="xattr -dr com.apple.quarantine /Applications/PasteBox.app">コピー</button></pre>
+          <p class="hint">または一度ダブルクリックし、ブロックされたら「システム設定 → プライバシーとセキュリティ」の下部で「このまま開く」をクリックします。</p></li>
+        <li><h3>アクセシビリティを許可</h3><p>メニューバーのアイコンのメニューで 授予辅助功能权限…（アクセシビリティを許可）を選び、PasteBox をオンにします。これで Return でペーストされます。</p></li>
+        <li><h3>ログイン時に起動</h3><p>同じメニューの 开机时启动（ログイン時に起動）にチェックを入れると、再起動後のコピーも記録されます。</p></li>
+        <li><h3>試してみる</h3><p>テキストをコピーし、入力欄で <kbd>⌘⇧V</kbd> を押して Return。</p></li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <span class="brand"><img src="../assets/favicon-64.png" alt="" width="20" height="20">PasteBox</span>
+    <span>macOS のクリップボード履歴</span>
+    <a href="https://github.com/muse-z/pastebox">GitHub のソース</a>
+  </div>
+</footer>
+
+<script src="../demo.js"></script>
+</body>
+</html>

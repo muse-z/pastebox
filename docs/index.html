@@ -7,6 +7,10 @@
 <meta name="description" content="PasteBox 是 macOS 菜单栏里的剪贴板历史。按 ⌘⇧V，在指针旁选中一条，回车就粘贴回原来的 App。">
 <link rel="icon" type="image/png" href="assets/favicon-64.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="alternate" hreflang="zh-CN" href="https://muse-z.github.io/pastebox/">
+<link rel="alternate" hreflang="en" href="https://muse-z.github.io/pastebox/en/">
+<link rel="alternate" hreflang="ja" href="https://muse-z.github.io/pastebox/ja/">
+<link rel="alternate" hreflang="ko" href="https://muse-z.github.io/pastebox/ko/">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -22,6 +26,7 @@
       <a href="#privacy">隐私</a>
       <a href="#faq">问答</a>
     </nav>
+    <div class="lang" aria-label="语言"><a aria-current="page" href="./">中文</a><a href="en/" hreflang="en" lang="en">EN</a><a href="ja/" hreflang="ja" lang="ja">日本語</a><a href="ko/" hreflang="ko" lang="ko">한국어</a></div>
     <a class="btn btn-small" href="#install">下载</a>
   </div>
 </header>
@@ -177,8 +182,8 @@
         <img src="assets/icon.png" alt="PasteBox 图标" width="112" height="112">
         <h2>获取 PasteBox</h2>
         <p>下载后照右边的步骤安装，一分钟就能用上。</p>
-        <a class="btn" href="https://github.com/muse-z/pastebox/releases/latest">从 GitHub 下载</a>
-        <p class="meta">需要 Apple 芯片的 Mac · <a href="https://github.com/muse-z/pastebox/releases">更新说明</a></p>
+        <a class="btn" id="download" href="https://github.com/muse-z/pastebox/releases/latest" data-version="版本 {v}">下载 PasteBox</a>
+        <p class="meta"><span id="version"></span>需要 Apple 芯片的 Mac · <a href="https://github.com/muse-z/pastebox/releases">更新说明</a></p>
       </div>
       <ol class="install-steps">
         <li><h3>解压，拖进「应用程序」</h3><p>下载 <code>PasteBox-&lt;版本&gt;-macos-aarch64.tar.gz</code>，双击解压，把 <code>PasteBox.app</code> 拖进「应用程序」文件夹。</p></li>

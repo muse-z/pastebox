@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PasteBox — Clipboard history for Mac</title>
+<meta name="description" content="PasteBox is a clipboard history in the macOS menu bar. Press ⌘⇧V, pick an item next to the pointer, press Return, and it is pasted into the app you were using.">
+<link rel="icon" type="image/png" href="../assets/favicon-64.png">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<link rel="alternate" hreflang="zh-CN" href="https://muse-z.github.io/pastebox/">
+<link rel="alternate" hreflang="en" href="https://muse-z.github.io/pastebox/en/">
+<link rel="alternate" hreflang="ja" href="https://muse-z.github.io/pastebox/ja/">
+<link rel="alternate" hreflang="ko" href="https://muse-z.github.io/pastebox/ko/">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="#top"><img src="../assets/favicon-64.png" alt="" width="28" height="28">PasteBox</a>
+    <nav aria-label="Page">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#keys">Shortcuts</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="lang" aria-label="Language"><a href="../" hreflang="zh-CN" lang="zh-CN">中文</a><a aria-current="page" href="./">EN</a><a href="../ja/" hreflang="ja" lang="ja">日本語</a><a href="../ko/" hreflang="ko" lang="ko">한국어</a></div>
+    <a class="btn btn-small" href="#install">Download</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <h1>Everything you copied, one key away.</h1>
+        <p class="lede">PasteBox keeps the text, links, pictures and files you copy on your Mac. Press <kbd>⌘⇧V</kbd> and a panel opens next to the pointer; pick an item, press Return, and it is pasted into the app you were using.</p>
+        <div class="cta">
+          <a class="btn" href="#install">Download PasteBox</a>
+          <a class="btn btn-ghost" href="#how">See how it works</a>
+        </div>
+        <ul class="badges">
+          <li>macOS · Apple silicon</li>
+          <li>Menu bar only</li>
+          <li>Nothing is uploaded</li>
+        </ul>
+      </div>
+
+      <figure class="stage" aria-label="A working PasteBox demo">
+        <div class="wall">
+          <div class="win" aria-hidden="true">
+            <div class="win-bar"><i></i><i></i><i></i><span>Notes</span></div>
+            <div class="win-body" id="doc"><p>Weekly sync</p><p class="typing"><span id="out"></span><b class="caret"></b></p></div>
+          </div>
+
+          <div class="panel" id="panel" tabindex="0" role="listbox" aria-label="Clipboard history. Use ↑ ↓ to select and Return to paste">
+            <div class="tabs" role="tablist">
+              <span class="tab on" data-tab="all">全部</span>
+              <span class="tab" data-tab="fav">收藏</span>
+              <span class="tab" data-tab="work">工作</span>
+              <span class="plus" aria-hidden="true">+</span>
+            </div>
+            <ul class="rows" id="rows"></ul>
+            <div class="bar">
+              <span><kbd>↑↓</kbd> 选择</span><span><kbd>↩</kbd> 粘贴</span><span><kbd>←→</kbd> 切换</span>
+            </div>
+          </div>
+        </div>
+        <figcaption>Click the panel, then try <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> and <kbd>↩</kbd>. The app's interface is in Chinese.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <div class="container">
+      <h2>Three keys, no mouse</h2>
+      <ol class="steps">
+        <li><kbd class="big">⌘C</kbd><h3>Copy as usual</h3><p>PasteBox records every copy in the background, up to 300 items. Favorites and items in collections don't count toward that and are never pushed out.</p></li>
+        <li><kbd class="big">⌘⇧V</kbd><h3>Open the panel</h3><p>Press it in any app. The panel opens next to the pointer and flips to the other side near a screen edge.</p></li>
+        <li><kbd class="big">↩</kbd><h3>Pick, press Return</h3><p>Select with <kbd>↑</kbd> <kbd>↓</kbd>. On Return, PasteBox switches back to your app and presses <kbd>⌘V</kbd> for you.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section alt" id="features">
+    <div class="container">
+      <h2>Features</h2>
+      <div class="features">
+        <article>
+          <h3>Press <kbd>F</kbd> to search</h3>
+          <p>Separate words with spaces: an item matches when it has all of them, in any order. Titles, text, file names and the source app are searched.</p>
+        </article>
+        <article>
+          <h3>Collections</h3>
+          <p>Make one with + at the top right, file items with <kbd>⌘S</kbd>, switch with <kbd>←</kbd> <kbd>→</kbd>, and set the order with <kbd>⌥↑</kbd> <kbd>⌥↓</kbd>.</p>
+        </article>
+        <article>
+          <h3>Three views</h3>
+          <p>The compact list shows the most items; the rich list adds the source app's icon and picture thumbnails; the grid lays out two columns for finding screenshots.</p>
+        </article>
+        <article>
+          <h3>Paste several at once</h3>
+          <p>Select with <kbd>⇧↑</kbd> <kbd>⇧↓</kbd> and press Return to paste them as one text, one per line, or join them as a dash or numbered list from the right-click menu.</p>
+        </article>
+        <article>
+          <h3>Plain text</h3>
+          <p><kbd>⌥↩</kbd> drops formatting and trailing spaces. Without opening the panel, <kbd>⌃⌥⌘V</kbd> pastes the newest item as plain text.</p>
+        </article>
+        <article>
+          <h3>Snippets</h3>
+          <p><kbd>⌘N</kbd> writes a reply you reuse, <kbd>⌘T</kbd> gives an item a title, <kbd>⌘E</kbd> edits its text. Deleted by mistake? <kbd>⌘Z</kbd> brings it back.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="keys">
+    <div class="container narrow">
+      <h2>Shortcuts</h2>
+      <p class="sub">The bottom of the panel suggests a few shortcuts you haven't used yet; one used three times makes way for the next.</p>
+      <div class="keys">
+        <h3>Anywhere</h3>
+        <dl>
+          <dt><kbd>⌘⇧V</kbd></dt><dd>Open or close the panel</dd>
+          <dt><kbd>⌃⌥⌘V</kbd></dt><dd>Paste the newest item as plain text</dd>
+          <dt><kbd>⌃⌥⌘P</kbd></dt><dd>Pause or resume recording</dd>
+        </dl>
+        <h3>In the panel</h3>
+        <dl>
+          <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Select; hold to keep moving</dd>
+          <dt><kbd>↩</kbd></dt><dd>Paste</dd>
+          <dt><kbd>⌘1</kbd>–<kbd>⌘9</kbd></dt><dd>Paste item 1–9</dd>
+          <dt><kbd>Space</kbd></dt><dd>Preview on or off</dd>
+          <dt><kbd>F</kbd></dt><dd>Search</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Switch collection</dd>
+          <dt><kbd>⌘P</kbd></dt><dd>Favorite</dd>
+          <dt><kbd>⌘S</kbd></dt><dd>Put in a collection</dd>
+          <dt><kbd>⌘⌫</kbd> / <kbd>⌘Z</kbd></dt><dd>Delete / undo delete</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Step back, then close the panel</dd>
+        </dl>
+        <p class="more">The full list is in the <a href="https://github.com/muse-z/pastebox#shortcuts">user guide</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt" id="privacy">
+    <div class="container">
+      <h2>Privacy</h2>
+      <div class="privacy">
+        <article><h3>No passwords</h3><p>Copies from 1Password, Bitwarden, Keychain Access, the Passwords app and others are skipped, and so is anything marked as concealed.</p></article>
+        <article><h3>Stays on your Mac</h3><p>The history is never uploaded. The only network use is checking GitHub for a new version.</p></article>
+        <article><h3>Exclude an app</h3><p>Right-click an item and choose to stop recording its app; nothing it copies enters the history again.</p></article>
+        <article><h3>Pause any time</h3><p><kbd>⌃⌥⌘P</kbd> pauses recording; press it again to resume.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="container narrow">
+      <h2>FAQ</h2>
+      <details><summary>Is the interface in English?</summary><p>Not yet; the menus and labels are in Chinese. The <a href="https://github.com/muse-z/pastebox#readme">user guide</a> gives each Chinese label with its English meaning.</p></details>
+      <details><summary>Why does it need the Accessibility permission?</summary><p>To press <kbd>⌘V</kbd> for you after you pick an item; macOS only lets apps with that permission do so. Without it, the item is still put on the clipboard and you press <kbd>⌘V</kbd> yourself.</p></details>
+      <details><summary>⌘⇧V does nothing?</summary><p>Check that the PasteBox icon is in the menu bar. If it is, another clipboard tool (PasteNow, Meso, Raycast) probably uses <kbd>⌘⇧V</kbd> too; turn its shortcut off.</p></details>
+      <details><summary>Do I have to grant the permission again after updating?</summary><p>No. Every version on Releases is signed with the same certificate, so macOS knows it is the same app.</p></details>
+      <details><summary>How does it update?</summary><p>PasteBox checks for a new version when it starts and every 6 hours, downloads it in the background and swaps it in when it quits. To update at once, choose the restart item that appears in the menu bar.</p></details>
+      <details><summary>Where is my data?</summary><p><code>~/Library/Application Support/dev.local.pastebox/</code>, with pictures in its <code>images/</code> folder.</p></details>
+      <details><summary>Intel Macs or Windows?</summary><p>For now there is only a version for Macs with Apple silicon.</p></details>
+    </div>
+  </section>
+
+  <section class="section alt" id="install">
+    <div class="container install">
+      <div class="get">
+        <img src="../assets/icon.png" alt="PasteBox icon" width="112" height="112">
+        <h2>Get PasteBox</h2>
+        <p>Download it and follow the steps; it takes about a minute.</p>
+        <a class="btn" id="download" href="https://github.com/muse-z/pastebox/releases/latest" data-version="Version {v}">Download PasteBox</a>
+        <p class="meta"><span id="version"></span>Needs a Mac with Apple silicon · <a href="https://github.com/muse-z/pastebox/releases">Release notes</a></p>
+      </div>
+      <ol class="install-steps">
+        <li><h3>Unpack, drag to Applications</h3><p>Download <code>PasteBox-&lt;version&gt;-macos-aarch64.tar.gz</code>, double-click to unpack, and drag <code>PasteBox.app</code> into Applications.</p></li>
+        <li><h3>Allow it to open</h3><p>PasteBox is not notarized by Apple, so macOS blocks it the first time. Run this in Terminal:</p>
+          <pre><code>xattr -dr com.apple.quarantine /Applications/PasteBox.app</code><button class="copy" type="button" data-copy="xattr -dr com.apple.quarantine /Applications/PasteBox.app">Copy</button></pre>
+          <p class="hint">Or double-click it once, and when it is blocked, click Open Anyway at the bottom of System Settings → Privacy &amp; Security.</p></li>
+        <li><h3>Grant Accessibility</h3><p>Choose 授予辅助功能权限… (grant Accessibility) in the menu bar icon's menu and turn PasteBox on, so Return pastes for you.</p></li>
+        <li><h3>Launch at login</h3><p>Check 开机时启动 (launch at login) in the same menu, so copies after a restart are recorded too.</p></li>
+        <li><h3>Try it</h3><p>Copy some text, press <kbd>⌘⇧V</kbd> in any text field, press Return.</p></li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <span class="brand"><img src="../assets/favicon-64.png" alt="" width="20" height="20">PasteBox</span>
+    <span>Clipboard history for macOS</span>
+    <a href="https://github.com/muse-z/pastebox">Source on GitHub</a>
+  </div>
+</footer>
+
+<script src="../demo.js"></script>
+</body>
+</html>
