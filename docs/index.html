@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PasteBox — Mac 剪贴板历史</title>
+<meta name="description" content="PasteBox 是 macOS 菜单栏里的剪贴板历史。按 ⌘⇧V，在指针旁选中一条，回车就粘贴回原来的 App。">
+<link rel="icon" type="image/png" href="assets/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="#top"><img src="assets/favicon-64.png" alt="" width="28" height="28">PasteBox</a>
+    <nav aria-label="页面导航">
+      <a href="#how">怎么用</a>
+      <a href="#features">功能</a>
+      <a href="#keys">快捷键</a>
+      <a href="#privacy">隐私</a>
+      <a href="#faq">问答</a>
+    </nav>
+    <a class="btn btn-small" href="#install">下载</a>
+  </div>
+</header>
+
+<main id="main">
+  <!-- Hero: a working copy of the panel -->
+  <section class="hero" id="top">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <h1>复制过的，<br>按一下就回来。</h1>
+        <p class="lede">PasteBox 记住你在 Mac 上复制的文字、链接、图片和文件。按 <kbd>⌘⇧V</kbd>，面板在指针旁打开；选中一条，回车，它就粘贴回你正在用的 App。</p>
+        <div class="cta">
+          <a class="btn" href="#install">下载 PasteBox</a>
+          <a class="btn btn-ghost" href="#how">看看怎么用</a>
+        </div>
+        <ul class="badges">
+          <li>macOS · Apple 芯片</li>
+          <li>只在菜单栏</li>
+          <li>不上传任何内容</li>
+        </ul>
+      </div>
+
+      <figure class="stage" aria-label="可以操作的 PasteBox 演示">
+        <div class="wall">
+          <div class="win" aria-hidden="true">
+            <div class="win-bar"><i></i><i></i><i></i><span>备忘录</span></div>
+            <div class="win-body" id="doc"><p>周会要点</p><p class="typing"><span id="out"></span><b class="caret"></b></p></div>
+          </div>
+
+          <div class="panel" id="panel" tabindex="0" role="listbox" aria-label="剪贴板历史，用 ↑ ↓ 选择，回车粘贴">
+            <div class="tabs" role="tablist">
+              <span class="tab on" data-tab="all">全部</span>
+              <span class="tab" data-tab="fav">收藏</span>
+              <span class="tab" data-tab="work">工作</span>
+              <span class="plus" aria-hidden="true">+</span>
+            </div>
+            <ul class="rows" id="rows"></ul>
+            <div class="bar">
+              <span><kbd>↑↓</kbd> 选择</span><span><kbd>↩</kbd> 粘贴</span><span><kbd>←→</kbd> 切换</span>
+            </div>
+          </div>
+        </div>
+        <figcaption>点一下面板，再用 <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> 和 <kbd>↩</kbd> 试试。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- How -->
+  <section class="section" id="how">
+    <div class="container">
+      <h2>三步，不碰鼠标</h2>
+      <ol class="steps">
+        <li><kbd class="big">⌘C</kbd><h3>照常复制</h3><p>PasteBox 在后台记下每一次复制，最多 300 条；收藏和收藏夹里的不算在内，永远不会被挤掉。</p></li>
+        <li><kbd class="big">⌘⇧V</kbd><h3>打开面板</h3><p>在任何 App 里按下，面板出现在指针旁，离屏幕边缘近时自动翻到另一侧。</p></li>
+        <li><kbd class="big">↩</kbd><h3>选中，回车</h3><p>用 <kbd>↑</kbd> <kbd>↓</kbd> 选，回车后 PasteBox 切回原来的 App 并替你按下 <kbd>⌘V</kbd>。</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="section alt" id="features">
+    <div class="container">
+      <h2>功能</h2>
+      <div class="features">
+        <article>
+          <h3>按 <kbd>F</kbd> 就能搜</h3>
+          <p>空格分开多个词，同时包含才算命中，顺序不限。标题、正文、文件名和来源 App 都会被搜到。</p>
+        </article>
+        <article>
+          <h3>收藏夹</h3>
+          <p>右上角 + 新建收藏夹，<kbd>⌘S</kbd> 把条目放进去，<kbd>←</kbd> <kbd>→</kbd> 在收藏夹之间切换，<kbd>⌥↑</kbd> <kbd>⌥↓</kbd> 自己排顺序。</p>
+        </article>
+        <article>
+          <h3>三种视图</h3>
+          <p>简洁列表一屏看最多；丰富列表显示来源 App 的图标和图片缩略图；网格两列铺开，适合找截图。</p>
+        </article>
+        <article>
+          <h3>一次粘多条</h3>
+          <p><kbd>⇧↑</kbd> <kbd>⇧↓</kbd> 多选，回车合成一段粘贴，每条一行；右键还能合成短横线列表或编号列表。</p>
+        </article>
+        <article>
+          <h3>纯文本粘贴</h3>
+          <p><kbd>⌥↩</kbd> 去掉格式和行尾空格；不开面板，<kbd>⌃⌥⌘V</kbd> 直接把最新一条以纯文本粘到当前位置。</p>
+        </article>
+        <article>
+          <h3>常用片段</h3>
+          <p><kbd>⌘N</kbd> 写一段常用回复，<kbd>⌘T</kbd> 给条目起个标题，<kbd>⌘E</kbd> 改正文。删错了，<kbd>⌘Z</kbd> 拿回来。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Keys -->
+  <section class="section" id="keys">
+    <div class="container narrow">
+      <h2>快捷键</h2>
+      <p class="sub">面板底部会提示几个你还没用过的快捷键，用过三次就换下一个。</p>
+      <div class="keys">
+        <h3>任何地方</h3>
+        <dl>
+          <dt><kbd>⌘⇧V</kbd></dt><dd>打开或关闭面板</dd>
+          <dt><kbd>⌃⌥⌘V</kbd></dt><dd>以纯文本粘贴最新一条</dd>
+          <dt><kbd>⌃⌥⌘P</kbd></dt><dd>暂停或继续记录</dd>
+        </dl>
+        <h3>面板里</h3>
+        <dl>
+          <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>选择，按住连续移动</dd>
+          <dt><kbd>↩</kbd></dt><dd>粘贴</dd>
+          <dt><kbd>⌘1</kbd>–<kbd>⌘9</kbd></dt><dd>直接粘贴第 1–9 条</dd>
+          <dt><kbd>Space</kbd></dt><dd>预览开关</dd>
+          <dt><kbd>F</kbd></dt><dd>搜索</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>切换收藏夹</dd>
+          <dt><kbd>⌘P</kbd></dt><dd>收藏</dd>
+          <dt><kbd>⌘S</kbd></dt><dd>放进收藏夹</dd>
+          <dt><kbd>⌘⌫</kbd> / <kbd>⌘Z</kbd></dt><dd>删除 / 撤销删除</dd>
+          <dt><kbd>Esc</kbd></dt><dd>逐级退出，最后关闭面板</dd>
+        </dl>
+        <p class="more">完整列表见 <a href="https://github.com/muse-z/pastebox/blob/main/README.zh-CN.md#快捷键">使用说明</a>。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Privacy -->
+  <section class="section alt" id="privacy">
+    <div class="container">
+      <h2>隐私</h2>
+      <div class="privacy">
+        <article><h3>不记密码</h3><p>来自 1Password、Bitwarden、钥匙串访问、密码 App 等的复制一律跳过，被标记为隐藏的内容也不记。</p></article>
+        <article><h3>只在本机</h3><p>历史从不上传。唯一的联网是去 GitHub 检查新版本。</p></article>
+        <article><h3>排除 App</h3><p>右键某条，选「不再记录来自…的内容」，那个 App 以后复制的都不进历史。</p></article>
+        <article><h3>随时暂停</h3><p><kbd>⌃⌥⌘P</kbd> 暂停记录，再按一次继续。</p></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="section" id="faq">
+    <div class="container narrow">
+      <h2>问答</h2>
+      <details><summary>为什么要辅助功能权限？</summary><p>选中后 PasteBox 要替你按下 <kbd>⌘V</kbd>，macOS 只允许有辅助功能权限的 App 这样做。不给也能用：条目会放到剪贴板上，你自己按 <kbd>⌘V</kbd>。</p></details>
+      <details><summary>按 ⌘⇧V 没反应？</summary><p>先看菜单栏里有没有 PasteBox 的图标。有的话，多半是别的剪贴板工具（PasteNow、Meso、Raycast）也占用了 <kbd>⌘⇧V</kbd>，关掉它的快捷键即可。</p></details>
+      <details><summary>更新后还要重新授权吗？</summary><p>不用。Releases 里的每个版本用同一个证书签名，macOS 会认出这是同一个 App。</p></details>
+      <details><summary>怎么更新？</summary><p>PasteBox 启动时和每 6 小时检查一次新版本，后台下载，退出时替换。菜单栏里出现「重启以更新」时点它可以立刻更新。</p></details>
+      <details><summary>数据存在哪？</summary><p><code>~/Library/Application Support/dev.local.pastebox/</code>，图片在其中的 <code>images/</code> 文件夹。</p></details>
+      <details><summary>支持 Intel Mac 或 Windows 吗？</summary><p>目前只有 Apple 芯片的 Mac 版本。</p></details>
+    </div>
+  </section>
+
+  <!-- Install -->
+  <section class="section alt" id="install">
+    <div class="container install">
+      <div class="get">
+        <img src="assets/icon.png" alt="PasteBox 图标" width="112" height="112">
+        <h2>获取 PasteBox</h2>
+        <p>下载后照右边的步骤安装，一分钟就能用上。</p>
+        <a class="btn" href="https://github.com/muse-z/pastebox/releases/latest">从 GitHub 下载</a>
+        <p class="meta">需要 Apple 芯片的 Mac · <a href="https://github.com/muse-z/pastebox/releases">更新说明</a></p>
+      </div>
+      <ol class="install-steps">
+        <li><h3>解压，拖进「应用程序」</h3><p>下载 <code>PasteBox-&lt;版本&gt;-macos-aarch64.tar.gz</code>，双击解压，把 <code>PasteBox.app</code> 拖进「应用程序」文件夹。</p></li>
+        <li><h3>允许打开</h3><p>PasteBox 没有经过 Apple 公证，第一次打开会被拦下。在「终端」运行：</p>
+          <pre><code>xattr -dr com.apple.quarantine /Applications/PasteBox.app</code><button class="copy" type="button" data-copy="xattr -dr com.apple.quarantine /Applications/PasteBox.app">复制</button></pre>
+          <p class="hint">或者双击一次，被拦下后到「系统设置 → 隐私与安全性」底部点「仍要打开」。</p></li>
+        <li><h3>授予辅助功能权限</h3><p>点菜单栏图标里的「授予辅助功能权限…」，在列表里打开 PasteBox。这样回车后才能自动粘贴。</p></li>
+        <li><h3>开机时启动</h3><p>在菜单栏图标的菜单里勾上「开机时启动」，重启后复制的内容也不会漏。</p></li>
+        <li><h3>试一下</h3><p>复制一段文字，在任意输入框按 <kbd>⌘⇧V</kbd>，回车。</p></li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <span class="brand"><img src="assets/favicon-64.png" alt="" width="20" height="20">PasteBox</span>
+    <span>macOS 剪贴板历史</span>
+    <a href="https://github.com/muse-z/pastebox">GitHub 源码</a>
+  </div>
+</footer>
+
+<script src="demo.js"></script>
+</body>
+</html>
