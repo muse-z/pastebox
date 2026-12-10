@@ -62,6 +62,29 @@ test("a collection holds the clips put in it, and keeps them when history is cle
   filter.set("all");
 });
 
+import { FAVORITES, moveFolder, renameFolder, tabList } from "./store";
+
+test("the favorites tab and collections can be renamed and moved; the favorites cannot be deleted", () => {
+  const a = addFolder("A")!;
+  const b = addFolder("B")!;
+  expect(tabList().map((f) => f.name)).toEqual(["收藏", "A", "B"]);
+  expect(renameFolder(FAVORITES, "  星标 ")).toBe(true);
+  expect(renameFolder(a, "星标")).toBe(false);
+  expect(renameFolder(b, "")).toBe(false);
+  expect(renameFolder(b, "工作")).toBe(true);
+  moveFolder(FAVORITES, 1);
+  moveFolder(b, -1);
+  expect(tabList().map((f) => f.name)).toEqual(["A", "工作", "星标"]);
+  moveFolder(FAVORITES, 1);
+  expect(tabList().map((f) => f.name)).toEqual(["A", "工作", "星标"]);
+  removeFolder(FAVORITES);
+  removeFolder(a);
+  removeFolder(b);
+  expect(tabList()).toEqual([{ id: FAVORITES, name: "星标" }]);
+  expect(folders()).toEqual([]);
+  renameFolder(FAVORITES, "收藏");
+});
+
 import { isPrivate } from "./paste";
 
 test("copies from password managers, or marked concealed, are private", () => {

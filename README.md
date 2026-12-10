@@ -109,7 +109,7 @@ The bottom of the panel suggests a few shortcuts you have not used yet; one used
 | `⌘⌫` | Delete |
 | `⌘Z` | Undo delete |
 | `⌥↑` `⌥↓` | Move the item up or down in a collection |
-| `⌥←` `⌥→` | Move the current collection's tab left or right |
+| `⌥←` `⌥→` | Move the current tab (收藏 or a collection) left or right |
 | `Esc` | Step back: preview, selection, search, then close the panel |
 
 ## Favorites and collections
@@ -117,7 +117,7 @@ The bottom of the panel suggests a few shortcuts you have not used yet; one used
 The tabs at the top are 全部 (all), 收藏 (favorites) and the collections you make.
 
 - **Favorites.** Press `⌘P` on an item; a star appears beside it. Favoriting only marks an item; it does not move it to the top.
-- **Collections.** Click `+` at the top right → 新建收藏夹… (new collection). Put items in with `⌘S` or the right-click menu. You set the order inside a collection with `⌥↑` `⌥↓`. Right-click a collection's tab to move or delete it; deleting a collection keeps its items.
+- **Collections.** Click `+` at the top right → 新建收藏夹… (new collection). Put items in with `⌘S` or the right-click menu. You set the order inside a collection with `⌥↑` `⌥↓`. Right-click a tab to rename it or move it left or right (`⌥←` `⌥→`); this works for 收藏 too. Deleting a collection keeps its items; 收藏 cannot be deleted.
 - **Snippets.** Click `+` → 新建文本片段… (new snippet), or press `⌘N`, and write text you reuse, such as a reply template. While a collection is shown, the new snippet goes into it.
 
 Favorites and items in collections are never removed by the 300-item limit, by clearing the history or by automatic cleanup.

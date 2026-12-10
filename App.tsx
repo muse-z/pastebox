@@ -26,6 +26,9 @@ import {
   addFolder,
   ignoreApp,
   moveFolder,
+  renameFolder,
+  FAVORITES,
+  tabList,
   moveInFolder,
   prune,
   setText,
@@ -97,14 +100,12 @@ const RESTORE_SELECTION_MS = 60_000;
 let lastClose: { at: number; id: string | undefined; filter: ReturnType<typeof filter>; newest: string | undefined } | null =
   null;
 
-/** The tabs: everything, the favorites, then the user's collections. */
-const tabs = computed(() => [
-  { key: "all", label: "全部" },
-  { key: "pinned", label: "收藏" },
-  ...folders().map((f) => ({ key: f.id, label: f.name })),
-]);
-/** Whether the name of a new collection is being typed (the + button). */
+/** The tabs: everything, then the favorites and the user's collections in the order the user gave them. */
+const tabs = computed(() => [{ key: "all", label: "全部" }, ...tabList().map((f) => ({ key: f.id, label: f.name }))]);
+/** Whether a tab's name is being typed: a new collection's (the + button), or `renaming`'s new name. */
 const naming = signal(false);
+/** The tab being renamed while `naming`, or `undefined` for a new collection. */
+let renaming: { id: string; name: string } | undefined;
 /** Whether the search field shows (the F key); what it holds is `query`. */
 const searching = signal(false);
 
@@ -129,12 +130,38 @@ function folderItems(clips: Clip[]) {
     }),
     {
       label: "新建收藏夹…",
-      onSelect: () => {
-        newName = "";
-        searching.set(false);
-        naming.set(true);
-      },
+      onSelect: () => startNaming(),
     },
+  ];
+}
+
+/** Shows the name field: for a new collection, or with `tab` to rename that tab. */
+function startNaming(tab?: { id: string; name: string }): void {
+  renaming = tab;
+  newName = tab?.name ?? "";
+  searching.set(false);
+  naming.set(true);
+}
+
+/** The right-click menu of a tab after 全部: rename it, move it, and for a collection, delete it. */
+function tabMenu(t: { key: string; label: string }) {
+  const at = tabList().findIndex((f) => f.id === t.key);
+  return [
+    { label: "重命名…", onSelect: () => startNaming({ id: t.key, name: t.label }) },
+    { label: "左移", shortcut: "alt+left", disabled: at <= 0, onSelect: () => moveFolder(t.key, -1) },
+    { label: "右移", shortcut: "alt+right", disabled: at >= tabList().length - 1, onSelect: () => moveFolder(t.key, 1) },
+    ...(t.key === FAVORITES
+      ? []
+      : [
+          { type: "separator" as const },
+          {
+            label: `删除收藏夹「${t.label}」`,
+            onSelect: () => {
+              if (filter() === t.key) filter.set("all");
+              removeFolder(t.key);
+            },
+          },
+        ]),
   ];
 }
 
@@ -149,9 +176,13 @@ function moveTab(delta: number): void {
 function commitFolder(): void {
   if (!naming()) return;
   naming.set(false);
-  const id = addFolder(newName);
+  if (renaming) renameFolder(renaming.id, newName);
+  else {
+    const id = addFolder(newName);
+    if (id) filter.set(id);
+  }
+  renaming = undefined;
   newName = "";
-  if (id) filter.set(id);
   focusPanel();
 }
 
@@ -418,19 +449,39 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
               <View class="w-16 h-9 rounded-md overflow-hidden border border-border bg-background">
                 <Image src={clip().text} class="flex-1" style={{ objectFit: "cover", objectPosition: "top" }} />
               </View>
-              <Text class="line-clamp-1 text-xs leading-4 text-muted-foreground">{footnote(clip())}</Text>
+              <Text
+                class={
+                  clip().title
+                    ? "flex-1 line-clamp-1 text-xs leading-4 font-semibold text-primary"
+                    : "flex-1 line-clamp-1 text-xs leading-4 text-muted-foreground"
+                }
+              >
+                {clip().title ?? footnote(clip())}
+              </Text>
+            </View>
+          ) : clip().title ? (
+            // A titled clip: its title, small, over what it pastes.
+            <View class="flex-1 gap-0.5">
+              <Text class="line-clamp-1 text-[11px] leading-[14px] font-semibold text-primary">{clip().title}</Text>
+              <Text
+                class={
+                  clip().kind === "code"
+                    ? "line-clamp-1 text-[13px] leading-5 font-mono text-foreground"
+                    : "line-clamp-1 text-sm leading-5 text-foreground"
+                }
+              >
+                {title(clip())}
+              </Text>
             </View>
           ) : (
             <Text
               class={
-                clip().title
-                  ? "flex-1 line-clamp-1 text-[15px] leading-[22px] font-semibold text-foreground"
-                  : clip().kind === "code"
-                    ? "flex-1 line-clamp-1 text-[13px] leading-[22px] font-mono text-foreground"
-                    : "flex-1 line-clamp-1 text-[15px] leading-[22px] text-foreground"
+                clip().kind === "code"
+                  ? "flex-1 line-clamp-1 text-[13px] leading-[22px] font-mono text-foreground"
+                  : "flex-1 line-clamp-1 text-[15px] leading-[22px] text-foreground"
               }
             >
-              {clip().title ?? title(clip())}
+              {title(clip())}
             </Text>
           )}
           <View class="flex-row items-center gap-1">
@@ -443,9 +494,14 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
           {clip().kind === "color" ? (
             <View class="flex-1 rounded-lg border border-border" style={{ backgroundColor: clip().text.trim() }} />
           ) : (
-            <Text class="flex-1 text-[13px] leading-5 text-foreground" style={{ numberOfLines: 4 }}>
-              {clip().title ?? (clip().kind === "file" ? title(clip()) : clip().text.trim().slice(0, 300))}
-            </Text>
+            <View class="flex-1 gap-0.5">
+              {clip().title ? (
+                <Text class="line-clamp-1 text-[11px] leading-[14px] font-semibold text-primary">{clip().title}</Text>
+              ) : null}
+              <Text class="flex-1 text-[13px] leading-5 text-foreground" style={{ numberOfLines: clip().title ? 3 : 4 }}>
+                {clip().kind === "file" ? title(clip()) : clip().text.trim().slice(0, 300)}
+              </Text>
+            </View>
           )}
           <View class="h-4 flex-row items-center gap-1">
             {clip().source ? <SourceIcon clip={clip} size={15} /> : null}
@@ -461,12 +517,16 @@ function Row(props: { item: () => Clip; index: () => number; list: () => ListRef
             <Text class="text-sm leading-[22px] font-mono text-foreground">{clip().text.trim()}</Text>
           </View>
         ) : (
-          <Text class={clip().title ? "h-[22px] line-clamp-1 text-sm leading-[22px] font-semibold text-foreground" : "h-[22px] line-clamp-1 text-sm leading-[22px] text-foreground"}>
-            {clip().title ?? title(clip())}
-          </Text>
+          <Text class="h-[22px] line-clamp-1 text-sm leading-[22px] text-foreground">{title(clip())}</Text>
         )}
+        {/* The footnote; a titled clip shows its title here, small, above the length and age. */}
         <View class="h-[18px] flex-row items-center gap-1.5">
-          <Text class="text-xs leading-[18px] text-muted-foreground">{`${footnote(clip())} · ${relTime(clip().usedAt)}`}</Text>
+          {clip().title ? (
+            <Text class="shrink line-clamp-1 text-xs leading-[18px] font-semibold text-primary">{clip().title}</Text>
+          ) : null}
+          <Text class="shrink-0 text-xs leading-[18px] text-muted-foreground">
+            {clip().title ? relTime(clip().usedAt) : `${footnote(clip())} · ${relTime(clip().usedAt)}`}
+          </Text>
           {clip().pinned ? <Icon name="star" size={12} color="warning" /> : null}
           <View class="flex-1" />
           {props.index() < 9 ? (
@@ -753,7 +813,7 @@ function Panel() {
   };
   const moveTabPlace = (delta: number) => {
     const f = filter();
-    if (f !== "all" && f !== "pinned") moveFolder(f, delta);
+    if (f !== "all") moveFolder(f, delta);
   };
 
   // The arrows repeat while held. While a name, a title or a text is typed, these keys belong to the input:
@@ -850,7 +910,10 @@ function Panel() {
         {naming() ? (
           <Input
             autoFocus
-            placeholder="收藏夹名称，回车确定"
+            selectTextOnFocus
+            testID="tab-name"
+            defaultValue={newName}
+            placeholder={renaming ? "新名称，回车确定" : "收藏夹名称，回车确定"}
             onChange={(e) => (newName = e.value)}
             onSubmit={commitFolder}
             onBlur={() => naming.set(false)}
@@ -885,22 +948,7 @@ function Panel() {
               <View
                 onPress={() => filter.set(t.key)}
                 onContextMenu={(e) => {
-                  if (t.key === "all" || t.key === "pinned") return;
-                  void Menu.popup(
-                    [
-                      { label: "左移", shortcut: "alt+left", onSelect: () => moveFolder(t.key, -1) },
-                      { label: "右移", shortcut: "alt+right", onSelect: () => moveFolder(t.key, 1) },
-                      { type: "separator" },
-                      {
-                        label: `删除收藏夹「${t.label}」`,
-                        onSelect: () => {
-                          if (filter() === t.key) filter.set("all");
-                          removeFolder(t.key);
-                        },
-                      },
-                    ],
-                    e.pagePosition,
-                  );
+                  if (t.key !== "all") void Menu.popup(tabMenu(t), e.pagePosition);
                 }}
                 class={
                   filter() === t.key
@@ -930,11 +978,7 @@ function Panel() {
               [
                 {
                   label: "新建收藏夹…",
-                  onSelect: () => {
-                    newName = "";
-                    searching.set(false);
-                    naming.set(true);
-                  },
+                  onSelect: () => startNaming(),
                 },
                 { label: "新建文本片段…", shortcut: "mod+n", onSelect: startSnippet },
               ],

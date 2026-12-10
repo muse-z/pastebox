@@ -73,7 +73,13 @@ export const settings = signal<Settings>({
   retentionDays: 0,
   openState: "resetOnNew",
 });
-export const folders = signal<Folder[]>([]);
+/** The id of the favorites' tab among the tabs after 全部; it is not a collection, but is named and placed like one. */
+export const FAVORITES = "pinned";
+const FAVORITES_TAB: Folder = { id: FAVORITES, name: "收藏" };
+/** The tabs after 全部, in the user's order: the favorites and the collections. */
+export const tabList = signal<Folder[]>([FAVORITES_TAB]);
+/** The collections, in tab order (without the favorites). */
+export const folders = computed(() => tabList().filter((f) => f.id !== FAVORITES));
 
 /** Whether a clip is kept when history is trimmed or cleared: a favorite, or one in a collection. */
 function kept(c: Clip): boolean {
@@ -107,7 +113,11 @@ export async function load(): Promise<void> {
     const s = await Storage.getItem(SETTINGS_KEY);
     if (s) settings.set({ ...settings(), ...(JSON.parse(s) as Partial<Settings>) });
     const f = await Storage.getItem(FOLDERS_KEY);
-    if (f) folders.set(JSON.parse(f) as Folder[]);
+    if (f) {
+      const list = JSON.parse(f) as Folder[];
+      // Saved before the favorites' tab could be renamed and moved: it goes first, as it showed.
+      tabList.set(list.some((x) => x.id === FAVORITES) ? list : [FAVORITES_TAB, ...list]);
+    }
   } catch (e) {
     console.warn("PasteBox: could not load history", e);
   }
@@ -280,7 +290,7 @@ export function clearUnpinned(): void {
 }
 
 function saveFolders(): void {
-  Storage.setItem(FOLDERS_KEY, JSON.stringify(folders())).catch(() => {});
+  Storage.setItem(FOLDERS_KEY, JSON.stringify(tabList())).catch(() => {});
 }
 
 /** Makes a collection and returns its id; an empty name makes none. */
@@ -290,14 +300,15 @@ export function addFolder(name: string): string | undefined {
   const same = folders().find((f) => f.name === n);
   if (same) return same.id;
   const id = newId();
-  folders.set([...folders(), { id, name: n }]);
+  tabList.set([...tabList(), { id, name: n }]);
   saveFolders();
   return id;
 }
 
 /** Removes a collection; its clips stay in the history. */
 export function removeFolder(id: string): void {
-  folders.set(folders().filter((f) => f.id !== id));
+  if (id === FAVORITES) return;
+  tabList.set(tabList().filter((f) => f.id !== id));
   saveFolders();
   history.set(history().map((c) => (c.folder === id ? { ...c, folder: undefined } : c)));
   save();
@@ -342,14 +353,23 @@ function folderOrder(list: Clip[]): Clip[] {
     .map((x) => x.c);
 }
 
-/** Moves a collection's tab one place left (-1) or right (1). */
+/** Renames a tab after 全部 (the favorites or a collection); an empty name, or one another tab has, changes nothing. */
+export function renameFolder(id: string, name: string): boolean {
+  const n = name.trim().slice(0, 20);
+  if (!n || tabList().some((f) => f.id !== id && f.name === n)) return false;
+  tabList.set(tabList().map((f) => (f.id === id ? { ...f, name: n } : f)));
+  saveFolders();
+  return true;
+}
+
+/** Moves a tab after 全部 (the favorites or a collection) one place left (-1) or right (1). */
 export function moveFolder(id: string, delta: number): void {
-  const list = [...folders()];
+  const list = [...tabList()];
   const i = list.findIndex((f) => f.id === id);
   const j = i + delta;
   if (i < 0 || j < 0 || j >= list.length) return;
   [list[i], list[j]] = [list[j], list[i]];
-  folders.set(list);
+  tabList.set(list);
   saveFolders();
 }
 
