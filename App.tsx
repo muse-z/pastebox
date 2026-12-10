@@ -14,11 +14,25 @@ import {
   revealInFinder,
   warmUp,
 } from "./paste";
+import {
+  STYLES,
+  allCommands,
+  cachedPolish,
+  chosenProvider,
+  commandOf,
+  findTools,
+  loadPolishCache,
+  modelOf,
+  polishWithSettings,
+  rememberPolish,
+} from "./ai";
+import { SettingsView, atLogin, openSettings, settingsOpen, toggleLaunchAtLogin } from "./Settings";
 import { placeAtCursor } from "./place";
 import { checkNow, pendingUpdate, restartToUpdate, startUpdateChecks } from "./updates";
 import {
   type Clip,
   type Settings,
+  add,
   addSnippet,
   clearUnpinned,
   copyText,
@@ -571,6 +585,7 @@ function clipMenu() {
     { label: "放入收藏夹", submenu: folderItems([clip]) },
     { label: clip.title ? "修改标题…" : "添加标题…", shortcut: "mod+t", onSelect: () => startTitle(clip) },
     clip.kind !== "image" && clip.kind !== "file" && { label: "编辑文本…", shortcut: "mod+e", onSelect: () => startEdit(clip) },
+    canPolish(clip) && { label: "AI 润色", shortcut: "mod+r", onSelect: () => startPolish(clip) },
     { type: "separator" as const },
     files.length > 0 && { label: "在访达中显示", onSelect: () => void revealInFinder(files) },
     files.length > 0 && { label: "复制完整路径", onSelect: () => void copyText(files.join("\n")) },
@@ -665,8 +680,8 @@ function Editor() {
         />
       </View>
       <View class="flex-row items-center gap-2">
-        <Text class="flex-1 text-xs leading-[18px] text-muted-foreground">
-          {editing()?.id ? "编辑文本" : "新建文本片段"}　⌘↩ 保存 · esc 取消
+        <Text class="flex-1 text-xs leading-[18px] text-muted-foreground" style={{ numberOfLines: 1 }}>
+          {editing()?.id ? "编辑文本" : "新建文本片段"}
         </Text>
         <View
           role="button"
@@ -681,6 +696,204 @@ function Editor() {
         </View>
         <View role="button" testID="editor-save" onPress={commitEdit} class="h-7 justify-center rounded-full px-3 bg-primary">
           <Text class="text-[13px] leading-[18px] text-primary-foreground">保存</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** AI polishing (⌘R): a clip's text rewritten by an AI tool in one of the styles, shown in the list's place. */
+const polishing = signal<{
+  clip: Clip;
+  style: number;
+  text: string;
+  state: "running" | "done" | "error";
+  error?: string;
+  /** When it started, and how long it took once it ended. */
+  startedAt: number;
+  ms?: number;
+  /** It came from the cache (a rewrite done in the last day), not from the tool just now. */
+  cached?: boolean;
+} | null>(null);
+let stopPolish: (() => void) | undefined;
+
+function canPolish(clip: Clip | undefined): boolean {
+  return !!clip && clip.kind !== "image" && clip.kind !== "file" && clip.kind !== "color" && !!clip.text.trim();
+}
+
+/**
+ * Starts (or restarts, in another style) the rewrite of a clip. A rewrite done in the last day with the same
+ * settings shows again at once, unless `fresh` asks the tool again (⌘R).
+ */
+function startPolish(
+  clip: Clip,
+  style = Math.max(0, STYLES.findIndex((s) => s.id === settings().aiStyle)),
+  fresh = false,
+): void {
+  if (!canPolish(clip)) return;
+  stopPolish?.();
+  naming.set(false);
+  titling.set(null);
+  peek.set(false);
+  if (settings().aiStyle !== STYLES[style].id) saveSettings({ aiStyle: STYLES[style].id });
+  const hit = fresh ? undefined : cachedPolish(clip.text, style);
+  if (hit) {
+    stopPolish = undefined;
+    polishing.set({ clip, style, text: hit.text, state: "done", startedAt: hit.at, ms: hit.ms, cached: true });
+    return;
+  }
+  polishing.set({ clip, style, text: "", state: "running", startedAt: Date.now() });
+  const mine = () => polishing()?.clip === clip && polishing()?.style === style;
+stopPolish = polishWithSettings(clip.text, style, {
+    text: (t) => mine() && polishing.set({ ...polishing()!, text: polishing()!.text + t }),
+    done: () => {
+      if (!mine()) return;
+      const p = polishing()!;
+      const ms = Date.now() - p.startedAt;
+      polishing.set({
+        ...p,
+        text: p.text.trim(),
+        state: p.text.trim() ? "done" : "error",
+        error: "没有得到结果，再试一次",
+        ms,
+      });
+      if (p.text.trim()) rememberPolish(clip.text, style, p.text.trim(), ms);
+    },
+    error: (message) =>
+      mine() && polishing.set({ ...polishing()!, state: "error", error: message, ms: Date.now() - polishing()!.startedAt }),
+  });
+}
+
+function closePolish(): void {
+  stopPolish?.();
+  stopPolish = undefined;
+  polishing.set(null);
+}
+
+/** Moves to the next or previous style and rewrites in it (from the cache when it can). */
+function cycleStyle(delta: number): void {
+  const p = polishing();
+  if (p) startPolish(p.clip, (p.style + delta + STYLES.length) % STYLES.length);
+}
+
+/** Asks the tool again for the style shown, past the cache (⌘R). */
+function polishAgain(): void {
+  const p = polishing();
+  if (p) startPolish(p.clip, p.style, true);
+}
+
+/** Keeps the rewrite as a clip of its own (the original stays as it was), then pastes or copies it. */
+function usePolish(paste: boolean): void {
+  const p = polishing();
+  if (!p || p.state !== "done") return;
+  closePolish();
+  marked.set([]);
+  add(p.clip.kind === "code" ? "code" : "text", p.text, undefined, undefined, p.clip.source);
+  const clip = history().find((c) => c.text === p.text);
+  if (clip) void choose(clip, paste);
+}
+
+/** The styles, in the title bar while a rewrite shows (in the tabs' place). */
+function StyleChips() {
+  return (
+    <View class="flex-1 flex-row items-center gap-1">
+      {STYLES.map((s, i) => (
+        <Chip
+          label={s.label}
+          testID={`style-${s.id}`}
+          on={() => polishing()?.style === i}
+          onPress={() => polishing() && startPolish(polishing()!.clip, i)}
+        />
+      ))}
+    </View>
+  );
+}
+
+/** Seconds as the footer shows them: 3.1 秒, 12 秒. */
+function seconds(ms: number): string {
+  return ms < 10_000 ? `${(ms / 1000).toFixed(1)} 秒` : `${Math.round(ms / 1000)} 秒`;
+}
+
+/** Ticks while a rewrite runs (the Polish view drives it), so its time counts up. */
+const clock = signal(Date.now());
+
+/** Which tool and model the rewrite used, and how long it took (counting while it runs). */
+function polishInfo(): string {
+  const p = polishing();
+  if (!p) return "";
+  const tool = chosenProvider();
+  const command = (commandOf(tool).trim().split(/\s+/)[0] ?? "").split("/").pop() || tool.name;
+  const model = modelOf(tool);
+  const time = seconds(p.ms ?? Math.max(0, clock() - p.startedAt));
+  return [command, model, time, p.cached ? "缓存" : ""].filter(Boolean).join(" · ");
+}
+
+function Chip(props: { label: string; on: () => boolean; onPress: () => void; testID?: string }) {
+  return (
+    <View
+      role="button"
+      testID={props.testID}
+      onPress={props.onPress}
+      class={props.on() ? "h-7 justify-center rounded-full px-2 bg-primary" : "h-7 justify-center rounded-full px-2 hover:bg-accent"}
+    >
+      <Text class={props.on() ? "text-[13px] leading-[18px] text-primary-foreground" : "text-[13px] leading-[18px] text-muted-foreground"}>
+        {props.label}
+      </Text>
+    </View>
+  );
+}
+
+/** The rewrite, beside the original: the styles on top, the result as it arrives, and what the keys do. */
+function Polish() {
+  const p = () => polishing();
+  effect(() => {
+    if (polishing()?.state !== "running") return;
+    const timer = setInterval(() => clock.set(Date.now()), 100);
+    return () => clearInterval(timer);
+  });
+  return (
+    <View class="flex-1 px-3 pb-2 gap-2">
+      <View class="rounded-(--radius) bg-card/55 px-3 py-2">
+        <Text class="text-xs leading-[18px] text-muted-foreground" style={{ numberOfLines: 3 }}>
+          {p()?.clip.text.trim() ?? ""}
+        </Text>
+      </View>
+      <View class="flex-1 rounded-(--radius) border-2 border-primary bg-card px-3 py-2.5">
+        <Scroll class="flex-1">
+          {p()?.state === "error" ? (
+            <Text testID="polish-error" class="text-sm leading-[22px] text-destructive">
+              {p()!.error ?? "出错了"}
+            </Text>
+          ) : p()?.text ? (
+            <Text testID="polish-result" class="text-sm leading-[22px] text-foreground">
+              {p()!.text}
+            </Text>
+          ) : (
+            <Text class="text-sm leading-[22px] text-muted-foreground">正在用 {chosenProvider().name} 润色…</Text>
+          )}
+        </Scroll>
+      </View>
+      <View class="flex-row items-center gap-2">
+        <Text testID="polish-info" class="flex-1 text-xs leading-[18px] text-muted-foreground" style={{ numberOfLines: 1 }}>
+          {polishInfo()}
+        </Text>
+        <View
+          role="button"
+          testID="polish-copy"
+          disabled={p()?.state !== "done"}
+          onPress={() => usePolish(false)}
+          class="h-7 justify-center rounded-full px-3 hover:bg-accent disabled:opacity-40"
+        >
+          <Text class="text-[13px] leading-[18px] text-muted-foreground">复制 ⌘C</Text>
+        </View>
+        <View
+          role="button"
+          testID="polish-paste"
+          disabled={p()?.state !== "done"}
+          onPress={() => usePolish(true)}
+          class="h-7 justify-center rounded-full px-3 bg-primary disabled:opacity-40"
+        >
+          <Text class="text-[13px] leading-[18px] text-primary-foreground">粘贴 ↩</Text>
         </View>
       </View>
     </View>
@@ -705,7 +918,7 @@ function needsBubble(clip: Clip | undefined): boolean {
 }
 
 const bubbleOpen = computed(
-  () => shown() && panelAt() !== null && editing() === null && current() !== undefined && (peek() || needsBubble(current())),
+  () => shown() && panelAt() !== null && editing() === null && polishing() === null && current() !== undefined && (peek() || needsBubble(current())),
 );
 
 /** The bubble's top left corner: left of the panel (right when the display ends there), level with the selected row. */
@@ -790,7 +1003,25 @@ function Panel() {
   });
 
   /** Whether something is being typed that the list keys must leave alone (a name, a title, the editor). */
-  const typing = () => naming() || titling() !== null || editing() !== null;
+  const typing = () => naming() || titling() !== null || editing() !== null || polishing() !== null;
+
+  // A closed panel stops a rewrite that is still running.
+  effect(() => {
+    if (!shown()) untracked(closePolish);
+  });
+  // While a rewrite shows: Tab changes the style, ⌘C copies, ⌘R runs it again.
+  effect(() => {
+    if (!shown() || !polishing() || editing()) return;
+    return bindKeys(
+      {
+        tab: () => cycleStyle(1),
+        "shift+tab": () => cycleStyle(-1),
+        "mod+c": () => usePolish(false),
+        "mod+r": polishAgain,
+      },
+      { when: "always" },
+    );
+  });
   const jump = (index: number) => {
     const n = visible().length;
     if (n === 0) return;
@@ -819,7 +1050,7 @@ function Panel() {
   // The arrows repeat while held. While a name, a title or a text is typed, these keys belong to the input:
   // they are bound only while nothing is (the search field keeps them, so the list moves as one searches).
   effect(() => {
-    if (typing()) return;
+    if (!shown() || typing()) return;
     return bindKeys(
     {
       up: () => !typing() && move(-1),
@@ -832,8 +1063,16 @@ function Panel() {
     { when: "always", repeat: true },
     );
   });
+  // Key bindings are the app's, not one window's: the panel's hold only while it shows, so they leave
+  // the settings window's fields alone.
+  effect(() => {
+    if (!shown()) return;
+    const offs = [
   // Left and right move the caret while a field is typed in, and change tab otherwise. F opens the search, Space the preview.
-  bindKeys({ left: () => moveTab(-1), right: () => moveTab(1) }, { repeat: true });
+  bindKeys({
+    left: () => (polishing() ? cycleStyle(-1) : moveTab(-1)),
+    right: () => (polishing() ? cycleStyle(1) : moveTab(1)),
+  }, { repeat: true }),
   bindKeys({
     f: () => {
       naming.set(false);
@@ -851,12 +1090,19 @@ function Panel() {
       if (n > 0) marked.set([]);
     },
     "mod+t": () => current() && startTitle(current()!),
-    "mod+e": () => current() && startEdit(current()!),
+    "mod+e": () => !polishing() && current() && startEdit(current()!),
+    "mod+r": () => !typing() && current() && startPolish(current()!),
     "mod+n": startSnippet,
     "mod+shift+s": () => current() && void saveToDisk(current()!),
-  });
+    "mod+,": () => openSettings(),
+  }),
   // Return pastes; in a field it is the field's (the search field pastes on submit, the name fields save).
-  bindKeys({ enter: () => !typing() && void choose(current(), true) });
+  bindKeys({
+    enter: () => {
+      if (polishing() && !editing()) usePolish(true);
+      else if (!typing()) void choose(current(), true);
+    },
+  }),
   // Escape steps back one thing at a time; ⌘↩ saves the editor or copies the selection.
   bindKeys(
     {
@@ -864,18 +1110,22 @@ function Panel() {
         if (naming()) naming.set(false);
         else if (titling()) titling.set(null);
         else if (editing()) editing.set(null);
+        else if (polishing()) closePolish();
         else if (peek()) return peek.set(false);
         else if (marked().length > 1) return marked.set([]);
         else if (searching()) closeSearch();
         else return dismiss();
         focusPanel();
       },
-      "mod+enter": () => (editing() ? commitEdit() : !typing() && void choose(current(), false)),
+      "mod+enter": () => (editing() ? commitEdit() : polishing() ? usePolish(false) : !typing() && void choose(current(), false)),
     },
     { when: "always" },
-  );
+  ),
+    ];
+    return () => offs.forEach((off) => off());
+  });
   effect(() => {
-    if (typing()) return;
+    if (!shown() || typing()) return;
     return bindKeys(
     {
       pageup: () => move(-8),
@@ -942,6 +1192,8 @@ function Panel() {
             onSubmit={() => void choose(current(), true)}
             class="flex-1 h-7 rounded-full px-3 bg-accent text-[13px] text-foreground placeholder:text-muted-foreground"
           />
+        ) : polishing() && !editing() ? (
+          <StyleChips />
         ) : (
           <Scroll horizontal class="flex-1" contentClass="flex-row items-center gap-0.5">
             {tabs().map((t) => (
@@ -969,6 +1221,7 @@ function Panel() {
             ))}
           </Scroll>
         )}
+        {polishing() && !editing() ? null : (
         <View
           role="button"
           testID="new-folder"
@@ -989,9 +1242,12 @@ function Panel() {
         >
           <Icon name="plus" size={15} color="muted-foreground" />
         </View>
+        )}
       </View>
       {editing() ? (
         <Editor />
+      ) : polishing() ? (
+        <Polish />
       ) : visible().length > 0 ? (
         view() === "grid" ? (
           <List
@@ -1075,44 +1331,12 @@ function Panel() {
                   onSelect: () => saveSettings({ pastePlain: !settings().pastePlain }),
                 },
                 {
-                  label: "打开面板时",
-                  submenu: OPEN_STATES.map((o) => ({
-                    label: o.label,
-                    checked: settings().openState === o.key,
-                    onSelect: () => saveSettings({ openState: o.key }),
-                  })),
-                },
-                {
-                  label: "自动清理历史",
-                  submenu: RETENTIONS.map((r) => ({
-                    label: r.label,
-                    checked: settings().retentionDays === r.days,
-                    onSelect: () => {
-                      saveSettings({ retentionDays: r.days });
-                      prune();
-                    },
-                  })),
-                },
-                {
-                  label: "不记录的 App",
-                  submenu:
-                    settings().ignoredApps.length > 0
-                      ? [
-                          { label: "点一下恢复记录", disabled: true },
-                          ...settings().ignoredApps.map((a) => ({ label: a.name, checked: true, onSelect: () => unignoreApp(a.id) })),
-                        ]
-                      : [{ label: "还没有。右键条目可以不再记录它的来源 App", disabled: true }],
-                },
-                { type: "separator" as const },
-                {
                   label: "显示快捷键提示",
                   checked: settings().showHints,
                   onSelect: () => saveSettings({ showHints: !settings().showHints }),
                 },
-                {
-                  label: "从头再教一遍快捷键",
-                  onSelect: () => saveSettings({ showHints: true, hintUses: {} }),
-                },
+                { type: "separator" as const },
+                { label: "设置…", shortcut: "mod+,", onSelect: () => openSettings() },
               ],
               e.pagePosition,
             )
@@ -1125,20 +1349,6 @@ function Panel() {
     </View>
   );
 }
-
-const OPEN_STATES: { key: Settings["openState"]; label: string }[] = [
-  { key: "keep", label: "保持上次的状态" },
-  { key: "resetOnNew", label: "有新内容时回到顶部" },
-  { key: "reset", label: "每次都回到顶部" },
-];
-
-const RETENTIONS: { days: number; label: string }[] = [
-  { days: 0, label: "不自动清理" },
-  { days: 1, label: "1 天前的" },
-  { days: 7, label: "1 周前的" },
-  { days: 30, label: "1 个月前的" },
-  { days: 90, label: "3 个月前的" },
-];
 
 /** The shortcuts the hint row teaches, in the order a new user needs them. */
 const HINTS: { id: string; keys: string; label: string; strokes: string[] }[] = [
@@ -1154,6 +1364,7 @@ const HINTS: { id: string; keys: string; label: string; strokes: string[] }[] = 
   { id: "plain", keys: "⌥↩", label: "纯文本粘贴", strokes: ["alt+enter"] },
   { id: "edit", keys: "⌘E", label: "编辑", strokes: ["mod+e"] },
   { id: "title", keys: "⌘T", label: "标题", strokes: ["mod+t"] },
+  { id: "polish", keys: "⌘R", label: "AI 润色", strokes: ["mod+r"] },
   { id: "undo", keys: "⌘Z", label: "撤销删除", strokes: ["mod+z"] },
   { id: "new", keys: "⌘N", label: "新建片段", strokes: ["mod+n"] },
 ];
@@ -1174,6 +1385,9 @@ const hintsToShow = computed(() => {
 
 /** What the bottom bar says instead of the hints while something is going on. */
 const status = computed(() => {
+  if (editing()) return "⌘↩ 保存 · esc 取消";
+  const p = polishing();
+  if (p) return p.state === "error" ? "⌘R 重试 · esc 返回" : p.cached ? "←→ 换风格 · ⌘R 重新润色" : "←→ 换风格 · esc 返回";
   const parts = [
     settings().paused ? "已暂停记录" : "",
     marked().length > 1 ? `已选 ${marked().length} 项` : "",
@@ -1235,10 +1449,9 @@ async function pasteLatestPlain(): Promise<void> {
   console.info(`PasteBox: newest clip as plain text: ${result}`);
 }
 
-/** Whether the system opens PasteBox at login, as it says (read at start and after each change). */
-const atLogin = signal(false);
 
 function App() {
+  void loadPolishCache();
   load().then(() =>
     startMonitor(500, async () => {
       if (!ICONS_DIR) return { private: false };
@@ -1251,6 +1464,8 @@ function App() {
   // Old clips go by themselves when a retention is set.
   setInterval(prune, 60 * 60 * 1000);
   warmUp();
+  // Find the AI tools in the background, so the settings list them by the time they are opened.
+  setTimeout(() => void findTools(allCommands()), 5_000);
   startUpdateChecks();
   Application.launchAtLogin().then((on) => atLogin.set(on)).catch(() => {});
 
@@ -1291,18 +1506,9 @@ function App() {
         { label: "以纯文本粘贴最近一项", shortcut: PASTE_LATEST_HOTKEY, onSelect: () => void pasteLatestPlain() },
         { label: "暂停记录", shortcut: PAUSE_HOTKEY, checked: s.paused, onSelect: () => saveSettings({ paused: !s.paused }) },
         { label: "选择后自动粘贴", checked: s.autoPaste, onSelect: () => saveSettings({ autoPaste: !s.autoPaste }) },
-        {
-          label: "开机时启动",
-          checked: atLogin(),
-          onSelect: () => {
-            const on = !atLogin();
-            Application.setLaunchAtLogin(on)
-              .then(() => Application.launchAtLogin())
-              .then((now) => atLogin.set(now))
-              .catch((e) => console.warn("PasteBox: could not change launch at login", e));
-          },
-        },
+        { label: "开机时启动", checked: atLogin(), onSelect: toggleLaunchAtLogin },
         { label: "授予辅助功能权限…", onSelect: () => void openAccessibilitySettings() },
+        { label: "设置…", onSelect: () => openSettings() },
         { type: "separator" },
         pendingUpdate()
           ? { label: `重启以更新到 ${pendingUpdate()}`, onSelect: restartToUpdate }
@@ -1377,6 +1583,22 @@ function App() {
       closeOnBlur={false}
     >
       <Bubble />
+    </Window>
+    <Window
+      id="settings"
+      kind="normal"
+      title="PasteBox 设置"
+      open={settingsOpen()}
+      onOpenChange={(e) => settingsOpen.set(e.open)}
+      defaultSize={{ width: 720, height: 600 }}
+      defaultPosition="center"
+      titleBar={{ style: "hidden" }}
+      resizable={false}
+      maximizable={false}
+      focusable
+      activate
+    >
+      <SettingsView />
     </Window>
     </>
   );

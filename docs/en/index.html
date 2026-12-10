@@ -88,6 +88,10 @@
     <div class="container">
       <h2>Features</h2>
       <div class="features">
+        <article class="wide">
+          <h3>Polish chat messages with AI</h3>
+          <p>Select an item and press <kbd>⌘R</kbd>: the AI you are signed in to on your Mac rewrites it more politely, shorter, more casually or in English. <kbd>←</kbd> <kbd>→</kbd> switch the style, Return pastes it, and the bottom line names the tool, the model and the time it took. Works with Claude Code, Codex, Gemini CLI, WorkBuddy, Qwen Code, Cursor, Copilot, Ollama and more command-line tools, or a command of your own. Choose the AI, its model and each style's prompt in the settings (<kbd>⌘,</kbd>); no API key to enter.</p>
+        </article>
         <article>
           <h3>Press <kbd>F</kbd> to search</h3>
           <p>Separate words with spaces: an item matches when it has all of them, in any order. Titles, text, file names and the source app are searched.</p>
@@ -138,6 +142,8 @@
           <dt><kbd>⌘P</kbd></dt><dd>Favorite</dd>
           <dt><kbd>⌘S</kbd></dt><dd>Put in a collection</dd>
           <dt><kbd>⌥←</kbd> <kbd>⌥→</kbd></dt><dd>Move the current tab left or right</dd>
+          <dt><kbd>⌘R</kbd></dt><dd>AI polishing</dd>
+          <dt><kbd>⌘,</kbd></dt><dd>Open the settings</dd>
           <dt><kbd>⌘⌫</kbd> / <kbd>⌘Z</kbd></dt><dd>Delete / undo delete</dd>
           <dt><kbd>Esc</kbd></dt><dd>Step back, then close the panel</dd>
         </dl>
@@ -151,7 +157,7 @@
       <h2>Privacy</h2>
       <div class="privacy">
         <article><h3>No passwords</h3><p>Copies from 1Password, Bitwarden, Keychain Access, the Passwords app and others are skipped, and so is anything marked as concealed.</p></article>
-        <article><h3>Stays on your Mac</h3><p>The history is never uploaded. The only network use is checking GitHub for a new version.</p></article>
+        <article><h3>Stays on your Mac</h3><p>The history is never uploaded. PasteBox itself only checks GitHub for a new version; an item goes to the AI tool you chose only when you press <kbd>⌘R</kbd> to polish it.</p></article>
         <article><h3>Exclude an app</h3><p>Right-click an item and choose to stop recording its app; nothing it copies enters the history again.</p></article>
         <article><h3>Pause any time</h3><p><kbd>⌃⌥⌘P</kbd> pauses recording; press it again to resume.</p></article>
       </div>
@@ -168,6 +174,7 @@
       <details><summary>How does it update?</summary><p>PasteBox checks for a new version when it starts and every 6 hours, downloads it in the background and swaps it in when it quits. To update at once, choose the restart item that appears in the menu bar.</p></details>
       <details><summary>Where is my data?</summary><p><code>~/Library/Application Support/dev.local.pastebox/</code>, with pictures in its <code>images/</code> folder.</p></details>
       <details><summary>Intel Macs or Windows?</summary><p>For now there is only a version for Macs with Apple silicon.</p></details>
+      <details><summary>Does AI polishing need an API key or cost money?</summary><p>There is no key to enter. PasteBox runs an AI command-line tool that is installed and signed in on your Mac (Claude Code or Codex, for example); usage counts against that tool's own account. Settings → AI 润色 shows which tools were found, and 试一下 (try it) tests one.</p></details>
     </div>
   </section>
 

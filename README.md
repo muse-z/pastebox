@@ -11,6 +11,7 @@ Built with [nsh](https://nsh.dev); its interaction follows PasteNow. The interfa
 - [Everyday use](#everyday-use)
 - [Shortcuts](#shortcuts)
 - [Favorites and collections](#favorites-and-collections)
+- [AI polishing](#ai-polishing)
 - [Settings](#settings)
 - [Privacy and data](#privacy-and-data)
 - [Updating and uninstalling](#updating-and-uninstalling)
@@ -104,6 +105,8 @@ The bottom of the panel suggests a few shortcuts you have not used yet; one used
 | `⌘S` | Put in a collection |
 | `⌘T` | Title |
 | `⌘E` | Edit text |
+| `⌘R` | AI polishing |
+| `⌘,` | Open the settings |
 | `⌘N` | New snippet |
 | `⌘⇧S` | Save to Downloads |
 | `⌘⌫` | Delete |
@@ -122,26 +125,54 @@ The tabs at the top are 全部 (all), 收藏 (favorites) and the collections you
 
 Favorites and items in collections are never removed by the 300-item limit, by clearing the history or by automatic cleanup.
 
+## AI polishing
+
+When you want a chat message to read better, an AI on your Mac can rewrite it and you paste the result straight away.
+
+1. Copy what you wrote, open the panel with `⌘⇧V`, select it and press `⌘R` (or right-click → AI 润色).
+2. The top of the panel shows four styles: 更得体 (more polite), 更简洁 (shorter), 更口语 (more casual) and 英文 (English). `←` `→` switch the style and rewrite at once.
+3. When the result is in, `↩` pastes it, `⌘C` only copies it and `Esc` goes back to the list. The bottom line names the tool, the model and the time it took, such as `claude · haiku · 3.1 秒`.
+
+The rewrite is kept as a new item; the original stays as it was.
+
+Switching styles shows a rewrite done in the last day with the same settings at once, from a cache; the bottom line says 缓存 (cached) and gives the time it took then. `⌘R` asks the AI again. Another tool, model or prompt does not use the old ones.
+
+PasteBox has no AI of its own and asks for no API key: it runs an AI command-line tool that is installed and signed in on your Mac. Choose which in the settings (`⌘,`) under AI 润色:
+
+| Tool | Command |
+| --- | --- |
+| Claude Code (default, haiku) | `claude` |
+| OpenAI Codex | `codex` |
+| Gemini CLI | `gemini` |
+| WorkBuddy / CodeBuddy | `codebuddy` |
+| Qwen Code, Cursor CLI, GitHub Copilot CLI, opencode, pi, Kimi CLI, iFlow CLI, Factory Droid, Amp, Goose, Crush, Ollama, llm, AIChat | Their own commands |
+
+The settings list the tools found on your Mac and fold the others away. Claude Code, Codex and pi are tested; the others have default command lines from their documentation, and you can change any of them under 命令 (command). A command line can use `{system}` (the prompt), `{message}` (the text), `{prompt}` (both together) and `{model}`; with none of the text placeholders, the text goes to the tool's standard input. 自定义命令 (custom command) runs any tool that is not in the list, such as `ollama run qwen3`.
+
+Each style's prompt can be edited in the settings; clear it or press 恢复默认 to go back to the default. 试一下 (try it) rewrites a sample sentence with the current settings, to check the tool and the prompt work.
+
+An app opened from Finder does not get your terminal's PATH and environment. The first time it polishes, PasteBox asks your zsh where the tools are and reads its environment (API keys, for example), only to run those tools.
+
 ## Settings
 
-**The gear at the panel's bottom right**
+Press `⌘,`, or click the gear at the panel's bottom right → 设置…, to open the settings window.
 
-| Setting | What it does |
+| Section | What is in it |
 | --- | --- |
-| 透明度 Opacity | Opaque shows a frosted panel; lower values let the windows behind show through |
-| 默认以纯文本粘贴 Paste as plain text by default | `↩` pastes plain text and `⌥↩` the original |
-| 打开面板时 When the panel opens | Keep the last state / go to the top when something new was copied (default) / always go to the top |
-| 自动清理历史 Clear history automatically | Never (default), or items older than 1 day, 1 week, 1 month or 3 months |
-| 不记录的 App Excluded apps | The apps you excluded; click one to record it again |
-| 显示快捷键提示 / 从头再教一遍快捷键 | Show the shortcut hints / start them over |
+| 通用 General | Paste after choosing, paste as plain text by default, launch at login, the Accessibility permission; what the panel shows when it opens, the view, the opacity; the shortcut hints |
+| 记录 Recording | Pause recording; automatic cleanup (never, or items unused for 1 day, 1 week, 1 month or 3 months); excluded apps, each of which can be recorded again |
+| AI 润色 AI polishing | Which AI tool, its model and command line; each style's prompt; try it |
 
-**The menu bar icon**: paste the newest item as plain text, pause recording, paste after choosing, launch at login, grant the Accessibility permission, check for updates, clear the history (keeping favorites and collections), quit.
+**The gear menu** keeps a few quick items: opacity, paste as plain text by default, show the shortcut hints.
+
+**The menu bar icon**: paste the newest item as plain text, pause recording, paste after choosing, launch at login, grant the Accessibility permission, settings, check for updates, clear the history (keeping favorites and collections), quit.
 
 ## Privacy and data
 
 - **No passwords.** Copies from 1Password, Bitwarden, LastPass, Dashlane, Enpass, Keychain Access and the Passwords app are skipped, and so is anything another app marks as concealed on the clipboard.
 - **Exclude an app.** Right-click an item that came from it and choose 不再记录来自「…」的内容 (stop recording this app).
-- **Stays on your Mac.** The history is never uploaded. The only network use is checking GitHub for a new version.
+- **Stays on your Mac.** The history is never uploaded. PasteBox's own only network use is checking GitHub for a new version.
+- **AI polishing.** Only when you press `⌘R` does the selected item go to the AI tool you chose, which sends it to its provider. Nothing is sent otherwise.
 - **Plain text only.** Formatted text is kept as its text, without fonts or colors.
 - **Where it is.** `~/Library/Application Support/dev.local.pastebox/`, pictures in its `images/` folder. Up to 300 items are kept; beyond that the oldest item that is not a favorite or in a collection goes.
 
@@ -173,7 +204,11 @@ macOS remembers the permission by the app's signature. Versions from Releases sh
 
 **Something I copied is missing**
 
-Check whether 暂停记录 (pause recording) is checked in the menu bar icon's menu, and whether the app is under 不记录的 App (excluded apps). Copies from password managers are not recorded.
+Check whether 暂停记录 (pause recording) is checked in the menu bar icon's menu, and whether the app is under settings → 记录 → 不记录的 App (excluded apps). Copies from password managers are not recorded.
+
+**AI polishing says it cannot find a tool, or fails**
+
+First check in Terminal that the tool works and is signed in (`claude`, `codex login`, ...). Then press 重新检测 (look again) in settings → AI 润色, and 试一下 (try it) to see the exact error. If the command line's options are wrong for your version, change them under 命令 (command).
 
 ## Development and releases
 
@@ -193,7 +228,9 @@ nsh test                   # tests
 
 | File | What it holds |
 | --- | --- |
-| `App.tsx` | The panel, the preview bubble, the menu bar icon, the shortcuts |
+| `App.tsx` | The panel, the preview bubble, the AI polishing view, the menu bar icon, the shortcuts |
+| `Settings.tsx` | The settings window |
+| `ai.ts` | AI polishing: the AI command-line tools' default command lines, the prompts, finding the tools, running one and reading its output |
 | `store.ts` | History, collections, settings, the clipboard monitor, search |
 | `paste.ts` | The long-running helper process: reads the pointer and the front app, switches back and presses `⌘V`, gets the source app's icon |
 | `images.ts` | Saving and deleting pictures, saving to Downloads |

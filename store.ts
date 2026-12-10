@@ -58,6 +58,16 @@ export interface Settings {
   retentionDays: number;
   /** What the panel shows when it opens: as it was left, the top when something new was copied, or always the top. */
   openState: "keep" | "resetOnNew" | "reset";
+  /** The AI tool that polishes (⌘R), by its id in ai.ts's PROVIDERS, or "custom". */
+  aiProvider: string;
+  /** The model chosen for each tool (none: the tool's own default, or the first of its list). */
+  aiModels: Record<string, string>;
+  /** Command lines the user changed, by tool; "custom" is the user's own. */
+  aiCommands: Record<string, string>;
+  /** Prompts the user changed, by style id. */
+  aiPrompts: Record<string, string>;
+  /** The polishing style used last, by its id in ai.ts's STYLES. */
+  aiStyle: string;
 }
 
 export const history = signal<Clip[]>([]);
@@ -72,6 +82,11 @@ export const settings = signal<Settings>({
   ignoredApps: [],
   retentionDays: 0,
   openState: "resetOnNew",
+  aiProvider: "claude",
+  aiModels: {},
+  aiCommands: {},
+  aiPrompts: {},
+  aiStyle: "polite",
 });
 /** The id of the favorites' tab among the tabs after 全部; it is not a collection, but is named and placed like one. */
 export const FAVORITES = "pinned";

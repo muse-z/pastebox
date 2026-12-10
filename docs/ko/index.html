@@ -88,6 +88,10 @@
     <div class="container">
       <h2>기능</h2>
       <div class="features">
+        <article class="wide">
+          <h3>채팅 메시지를 AI로 다듬기</h3>
+          <p>항목을 고르고 <kbd>⌘R</kbd>을 누르면 Mac에 로그인된 AI가 더 정중하게, 짧게, 편하게, 또는 영어로 고쳐 씁니다. <kbd>←</kbd> <kbd>→</kbd>로 스타일을 바꾸고 Return으로 바로 붙여넣으며, 아래에 쓴 도구·모델·걸린 시간이 나옵니다. Claude Code, Codex, Gemini CLI, WorkBuddy, Qwen Code, Cursor, Copilot, Ollama 등 여러 명령줄 도구나 직접 만든 명령을 쓸 수 있습니다. AI, 모델, 스타일별 프롬프트는 설정(<kbd>⌘,</kbd>)에서 바꾸며, API 키를 넣을 필요가 없습니다.</p>
+        </article>
         <article>
           <h3><kbd>F</kbd>로 검색</h3>
           <p>여러 단어는 공백으로 구분합니다. 모든 단어가 들어 있는 항목이 검색되며 순서는 상관없습니다. 제목, 본문, 파일 이름, 복사한 앱을 검색합니다.</p>
@@ -138,6 +142,8 @@
           <dt><kbd>⌘P</kbd></dt><dd>즐겨찾기</dd>
           <dt><kbd>⌘S</kbd></dt><dd>모음에 넣기</dd>
           <dt><kbd>⌥←</kbd> <kbd>⌥→</kbd></dt><dd>현재 탭을 왼쪽·오른쪽으로 이동</dd>
+          <dt><kbd>⌘R</kbd></dt><dd>AI로 다듬기</dd>
+          <dt><kbd>⌘,</kbd></dt><dd>설정 열기</dd>
           <dt><kbd>⌘⌫</kbd> / <kbd>⌘Z</kbd></dt><dd>삭제 / 삭제 취소</dd>
           <dt><kbd>Esc</kbd></dt><dd>한 단계씩 뒤로, 마지막에 패널 닫기</dd>
         </dl>
@@ -151,7 +157,7 @@
       <h2>개인정보</h2>
       <div class="privacy">
         <article><h3>비밀번호는 기록하지 않음</h3><p>1Password, Bitwarden, 키체인 접근, 암호 앱 등에서 복사한 내용과 숨김으로 표시된 내용은 기록하지 않습니다.</p></article>
-        <article><h3>Mac 안에만</h3><p>기록은 업로드되지 않습니다. 네트워크는 GitHub에서 새 버전을 확인할 때만 씁니다.</p></article>
+        <article><h3>Mac 안에만</h3><p>기록은 업로드되지 않습니다. PasteBox 자체의 네트워크 사용은 새 버전 확인뿐이며, <kbd>⌘R</kbd>로 다듬을 때만 그 항목이 고른 AI 도구로 넘어갑니다.</p></article>
         <article><h3>앱 제외</h3><p>항목을 오른쪽 클릭해 그 앱의 기록을 멈추면, 이후 그 앱에서 복사한 내용은 기록에 들어가지 않습니다.</p></article>
         <article><h3>언제든 일시 정지</h3><p><kbd>⌃⌥⌘P</kbd>로 기록을 멈추고, 다시 누르면 재개합니다.</p></article>
       </div>
@@ -168,6 +174,7 @@
       <details><summary>어떻게 업데이트하나요?</summary><p>실행할 때와 6시간마다 새 버전을 확인하고, 백그라운드에서 내려받아 종료할 때 교체합니다. 바로 업데이트하려면 메뉴 막대에 나타나는 재시작 항목을 고르세요.</p></details>
       <details><summary>데이터는 어디에 있나요?</summary><p><code>~/Library/Application Support/dev.local.pastebox/</code>에 있고, 이미지는 그 안의 <code>images/</code> 폴더에 있습니다.</p></details>
       <details><summary>Intel Mac이나 Windows는요?</summary><p>지금은 Apple 실리콘 Mac 버전만 있습니다.</p></details>
+      <details><summary>AI 다듬기에 API 키나 비용이 드나요?</summary><p>키를 넣을 필요는 없습니다. PasteBox는 Mac에 설치되고 로그인된 AI 명령줄 도구(Claude Code, Codex 등)를 실행할 뿐이며, 사용량은 그 도구의 계정으로 계산됩니다. 설정 → AI 润色에서 찾은 도구를 확인하고 试一下(시험)로 먼저 해 볼 수 있습니다.</p></details>
     </div>
   </section>
 

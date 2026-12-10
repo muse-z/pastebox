@@ -88,6 +88,10 @@
     <div class="container">
       <h2>機能</h2>
       <div class="features">
+        <article class="wide">
+          <h3>チャットの文を AI で書き直す</h3>
+          <p>項目を選んで <kbd>⌘R</kbd>。Mac でログイン済みの AI が、より丁寧に・短く・くだけた感じに、または英語に書き直します。<kbd>←</kbd> <kbd>→</kbd> でスタイルを切り替え、Return でそのままペースト。下にツール、モデル、かかった時間が出ます。Claude Code、Codex、Gemini CLI、WorkBuddy、Qwen Code、Cursor、Copilot、Ollama などのコマンドラインツールや、自分のコマンドが使えます。AI、モデル、スタイルごとのプロンプトは設定（<kbd>⌘,</kbd>）で変更。API キーの入力は不要です。</p>
+        </article>
         <article>
           <h3><kbd>F</kbd> で検索</h3>
           <p>複数の語はスペースで区切ります。すべての語を含む項目がヒットし、順番は問いません。タイトル、本文、ファイル名、コピー元のアプリが対象です。</p>
@@ -138,6 +142,8 @@
           <dt><kbd>⌘P</kbd></dt><dd>お気に入り</dd>
           <dt><kbd>⌘S</kbd></dt><dd>コレクションに入れる</dd>
           <dt><kbd>⌥←</kbd> <kbd>⌥→</kbd></dt><dd>今のタブを左右に移動</dd>
+          <dt><kbd>⌘R</kbd></dt><dd>AI で書き直す</dd>
+          <dt><kbd>⌘,</kbd></dt><dd>設定を開く</dd>
           <dt><kbd>⌘⌫</kbd> / <kbd>⌘Z</kbd></dt><dd>削除 / 削除の取り消し</dd>
           <dt><kbd>Esc</kbd></dt><dd>1 段ずつ戻り、最後にパネルを閉じる</dd>
         </dl>
@@ -151,7 +157,7 @@
       <h2>プライバシー</h2>
       <div class="privacy">
         <article><h3>パスワードは記録しない</h3><p>1Password、Bitwarden、キーチェーンアクセス、パスワード App などからのコピーと、非表示として扱われた内容は記録しません。</p></article>
-        <article><h3>Mac の中だけ</h3><p>履歴はアップロードされません。通信は GitHub で新しいバージョンを確認するときだけです。</p></article>
+        <article><h3>Mac の中だけ</h3><p>履歴はアップロードされません。PasteBox 自身の通信は新しいバージョンの確認だけです。<kbd>⌘R</kbd> で書き直すときだけ、その項目が選んだ AI ツールに渡ります。</p></article>
         <article><h3>アプリを除外</h3><p>項目を右クリックしてそのアプリの記録をやめると、以後そのアプリでのコピーは履歴に入りません。</p></article>
         <article><h3>いつでも一時停止</h3><p><kbd>⌃⌥⌘P</kbd> で記録を止め、もう一度押すと再開します。</p></article>
       </div>
@@ -168,6 +174,7 @@
       <details><summary>アップデートの方法は？</summary><p>起動時と 6 時間ごとに新しいバージョンを確認し、バックグラウンドでダウンロードして終了時に置き換えます。すぐに更新したいときは、メニューバーに出る再起動の項目を選びます。</p></details>
       <details><summary>データはどこにありますか？</summary><p><code>~/Library/Application Support/dev.local.pastebox/</code> です。画像はその中の <code>images/</code> フォルダにあります。</p></details>
       <details><summary>Intel Mac や Windows は？</summary><p>今のところ Apple シリコン搭載の Mac 版のみです。</p></details>
+      <details><summary>AI の書き直しに API キーや料金は必要ですか？</summary><p>キーの入力は不要です。PasteBox は Mac にインストールしてログイン済みの AI コマンドラインツール（Claude Code や Codex など）を動かすだけで、利用量はそのツールのアカウントで数えられます。設定 → AI 润色 で見つかったツールを確認し、試一下（試す）で試せます。</p></details>
     </div>
   </section>
 

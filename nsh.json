@@ -28,7 +28,9 @@
     "process": {
       "execute": [
         "/usr/bin/osascript",
-        "/usr/bin/open"
+        "/usr/bin/open",
+        "/bin/zsh",
+        "/usr/bin/env"
       ]
     },
     "fs": {

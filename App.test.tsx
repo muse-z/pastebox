@@ -193,3 +193,70 @@ test("favorites stay where they were copied, not at the top", () => {
   filter.set("all");
   expect(visible().map((c) => c.text)).toEqual(["newer", "older favorite"]);
 });
+
+import { PROVIDERS, STYLES, buildCommand, commandsOf, defaultPrompt, readLine, splitCommand, stripAnsi } from "./ai";
+
+test("AI polishing reads the text out of the CLI's stream, and its errors", () => {
+  const delta = (text: string) =>
+    JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", index: 1, delta: { type: "text_delta", text } } });
+  expect(readLine(delta("麻烦你"))).toEqual({ text: "麻烦你" });
+  expect(readLine(JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "…" } } }))).toEqual({});
+  expect(readLine(JSON.stringify({ type: "result", is_error: true, result: "Not logged in" }))).toEqual({ error: "Not logged in" });
+  expect(readLine(JSON.stringify({ type: "result", is_error: false, result: "ok" }))).toEqual({});
+  expect(readLine("All skills up to date.")).toEqual({});
+  expect(readLine("{broken")).toEqual({});
+  expect(STYLES.map((s) => s.id)).toEqual(["polite", "concise", "casual", "english"]);
+  expect(defaultPrompt(STYLES[3]).includes("英文")).toBe(true);
+});
+
+test("AI command lines: words, placeholders, and what goes to standard input", () => {
+  expect(splitCommand(`claude -p --tools "" --x 'a b' c\\ d`)).toEqual(["claude", "-p", "--tools", "", "--x", "a b", "c d"]);
+  const v = { system: "SYS", message: "原文 {model}", model: "" };
+  // No model: the option goes with it; the text goes to stdin after the prompt.
+  expect(buildCommand("codex exec -m {model} -", v)).toEqual({
+    command: "codex",
+    args: ["exec", "-"],
+    stdin: "SYS\n\n<message>\n原文 {model}\n</message>",
+  });
+  // {system} given separately: only the message goes to stdin.
+  expect(buildCommand("pi -p --model {model} --system-prompt {system}", { ...v, model: "gpt" })).toEqual({
+    command: "pi",
+    args: ["-p", "--model", "gpt", "--system-prompt", "SYS"],
+    stdin: "<message>\n原文 {model}\n</message>",
+  });
+  // {prompt} as an argument: nothing on stdin, and a placeholder in the user's text stays as it is.
+  const g = buildCommand("gemini -m {model} -p {prompt}", v);
+  expect(g.args).toEqual(["-p", "SYS\n\n<message>\n原文 {model}\n</message>"]);
+  expect(g.stdin).toBe("");
+  expect(buildCommand("ollama run {model}", { ...v, model: "qwen3" }).args).toEqual(["run", "qwen3"]);
+  expect(commandsOf(PROVIDERS.map((p) => p.template)).includes("cursor-agent")).toBe(true);
+  expect(commandsOf(["/usr/local/bin/x --y", ""])).toEqual([]);
+  expect(stripAnsi("\x1b[1;32m好的\x1b[0m")).toBe("好的");
+  expect(new Set(PROVIDERS.map((p) => p.id)).size).toBe(PROVIDERS.length);
+});
+
+import { CACHE_MS, cacheKey, cachedPolish, pruneCache, rememberPolish } from "./ai";
+
+test("rewrites are kept for a day, per text, style, tool, model and prompt", () => {
+  const now = Date.now();
+  const kept = pruneCache({ old: { text: "a", ms: 1, at: now - CACHE_MS - 1 }, fresh: { text: "b", ms: 2, at: now - 1000 } }, now);
+  expect(Object.keys(kept)).toEqual(["fresh"]);
+  const many = Object.fromEntries(Array.from({ length: 320 }, (_, i) => [`k${i}`, { text: "", ms: 0, at: now - i }]));
+  const trimmed = pruneCache(many, now);
+  expect(Object.keys(trimmed).length).toBe(300);
+  expect("k0" in trimmed && !("k319" in trimmed)).toBe(true);
+
+  expect(cachedPolish("缓存测试", 0)).toBe(undefined);
+  rememberPolish("缓存测试", 0, "改好的", 2800);
+  expect(cachedPolish("缓存测试", 0)?.text).toBe("改好的");
+  expect(cachedPolish("缓存测试", 0)?.ms).toBe(2800);
+  // Another style, model or prompt is another rewrite.
+  expect(cachedPolish("缓存测试", 1)).toBe(undefined);
+  expect(cacheKey("缓存测试", 0) === cacheKey("缓存测试", 1)).toBe(false);
+  saveSettings({ aiModels: { claude: "sonnet" } });
+  expect(cachedPolish("缓存测试", 0)).toBe(undefined);
+  saveSettings({ aiModels: {}, aiPrompts: { polite: "只改错别字" } });
+  expect(cachedPolish("缓存测试", 0)).toBe(undefined);
+  saveSettings({ aiPrompts: {} });
+  expect(cachedPolish("缓存测试", 0)?.text).toBe("改好的");
+});

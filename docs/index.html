@@ -91,6 +91,10 @@
     <div class="container">
       <h2>功能</h2>
       <div class="features">
+        <article class="wide">
+          <h3>AI 润色聊天消息</h3>
+          <p>选中一条按 <kbd>⌘R</kbd>，用你 Mac 上已登录的 AI 改写成更得体、更简洁、更口语或英文，<kbd>←</kbd> <kbd>→</kbd> 换风格，回车直接粘贴；底部会显示用的工具、模型和耗时。支持 Claude Code、Codex、Gemini CLI、WorkBuddy、Qwen Code、Cursor、Copilot、Ollama 等十几种命令行工具，也能接入自定义命令。用哪个 AI、模型和每种风格的提示词都在设置（<kbd>⌘,</kbd>）里改，不用填 API Key。</p>
+        </article>
         <article>
           <h3>按 <kbd>F</kbd> 就能搜</h3>
           <p>空格分开多个词，同时包含才算命中，顺序不限。标题、正文、文件名和来源 App 都会被搜到。</p>
@@ -142,6 +146,8 @@
           <dt><kbd>⌘P</kbd></dt><dd>收藏</dd>
           <dt><kbd>⌘S</kbd></dt><dd>放进收藏夹</dd>
           <dt><kbd>⌥←</kbd> <kbd>⌥→</kbd></dt><dd>左右移动当前标签</dd>
+          <dt><kbd>⌘R</kbd></dt><dd>AI 润色</dd>
+          <dt><kbd>⌘,</kbd></dt><dd>打开设置</dd>
           <dt><kbd>⌘⌫</kbd> / <kbd>⌘Z</kbd></dt><dd>删除 / 撤销删除</dd>
           <dt><kbd>Esc</kbd></dt><dd>逐级退出，最后关闭面板</dd>
         </dl>
@@ -156,7 +162,7 @@
       <h2>隐私</h2>
       <div class="privacy">
         <article><h3>不记密码</h3><p>来自 1Password、Bitwarden、钥匙串访问、密码 App 等的复制一律跳过，被标记为隐藏的内容也不记。</p></article>
-        <article><h3>只在本机</h3><p>历史从不上传。唯一的联网是去 GitHub 检查新版本。</p></article>
+        <article><h3>只在本机</h3><p>历史从不上传。PasteBox 自己只连 GitHub 检查新版本；只有你按 <kbd>⌘R</kbd> 润色时，那一条才交给你选的 AI 工具。</p></article>
         <article><h3>排除 App</h3><p>右键某条，选「不再记录来自…的内容」，那个 App 以后复制的都不进历史。</p></article>
         <article><h3>随时暂停</h3><p><kbd>⌃⌥⌘P</kbd> 暂停记录，再按一次继续。</p></article>
       </div>
@@ -173,6 +179,7 @@
       <details><summary>怎么更新？</summary><p>PasteBox 启动时和每 6 小时检查一次新版本，后台下载，退出时替换。菜单栏里出现「重启以更新」时点它可以立刻更新。</p></details>
       <details><summary>数据存在哪？</summary><p><code>~/Library/Application Support/dev.local.pastebox/</code>，图片在其中的 <code>images/</code> 文件夹。</p></details>
       <details><summary>支持 Intel Mac 或 Windows 吗？</summary><p>目前只有 Apple 芯片的 Mac 版本。</p></details>
+      <details><summary>AI 润色要填 API Key 或付费吗？</summary><p>不用填。PasteBox 调用你 Mac 上已经安装并登录的 AI 命令行工具（比如 Claude Code、Codex），用量和费用按那个工具自己的账号算。在设置 →「AI 润色」里能看到本机找到了哪些，点「试一下」可以先试。</p></details>
     </div>
   </section>
 

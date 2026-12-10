@@ -177,6 +177,9 @@ kbd.big { font-size: 20px; padding: 6px 14px; border-radius: 10px; border-bottom
 
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 36px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .features article { padding: 28px; background: var(--card); }
+/* The newest feature takes a whole row, above the others. */
+.features article.wide { grid-column: 1 / -1; }
+.features article.wide p { max-width: 72ch; }
 .features h3 { font-size: 17px; }
 .features p { margin-top: 8px; font-size: 15px; color: var(--muted); }
 
