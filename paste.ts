@@ -7,6 +7,7 @@ import type { ChildProcess } from "process";
  * - `info`: the cursor (screen points from the primary display's top left, the coordinates
  *   `displays()` and `setBounds` use) and the process id of the app in front;
  * - `return <pid> <0|1>`: brings that app's front window back (without its other windows),
+ *   with the window that was focused at `info` raised again (several windows, several displays),
  *   waits until it is really in front, and with 1 posts ⌘V as a key event.
  * - `source <dir>`: the bundle id and name of the app in front (where a copy came from), writing
  *   its icon to `<dir>/<bundle id>.png` the first time, and 1 when the clipboard says its content
@@ -15,28 +16,74 @@ import type { ChildProcess } from "process";
  * Accessibility); it answers `denied` without it. It exits when its stdin closes.
  */
 const HELPER = `ObjC.import("AppKit"); ObjC.import("ApplicationServices");
+ObjC.bindFunction("AXUIElementCreateApplication", ["id", ["int"]]);
+ObjC.bindFunction("AXUIElementCopyAttributeValue", ["int", ["id", "id", "id*"]]);
+ObjC.bindFunction("AXUIElementSetAttributeValue", ["int", ["id", "id", "id"]]);
+ObjC.bindFunction("AXUIElementPerformAction", ["int", ["id", "id"]]);
+function ax(el, k) { var r = Ref(); try { return $.AXUIElementCopyAttributeValue(el, $(k), r) === 0 ? r[0] : null; } catch (e) { return null; } }
+function focusedWindow(pid) { return pid > 0 ? ax($.AXUIElementCreateApplication(pid), "AXFocusedWindow") : null; }
+function sameWindow(a, b) { try { return !!a && !!b && a.isEqual(b); } catch (e) { return false; } }
+function raise(win) {
+  try {
+    $.AXUIElementSetAttributeValue(win, $("AXMain"), $.NSNumber.numberWithBool(true));
+    $.AXUIElementPerformAction(win, $("AXRaise"));
+  } catch (e) {}
+}
+// The window the user was typing in when the panel opened: with several windows (on several displays),
+// bringing the app back alone may bring another of its windows, and the paste would land there.
+var saved = { pid: 0, win: null };
 var inH = $.NSFileHandle.fileHandleWithStandardInput;
 var outH = $.NSFileHandle.fileHandleWithStandardOutput;
 function reply(s) { outH.writeData($(s + "\\n").dataUsingEncoding($.NSUTF8StringEncoding)); }
 function spin(sec) { $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(sec)); }
 function front() { var a = $.NSWorkspace.sharedWorkspace.frontmostApplication; return a.isNil() ? 0 : a.processIdentifier; }
+function topApp() {
+  try {
+    var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0)));
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].kCGWindowLayer !== 0) continue;
+      var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(list[i].kCGWindowOwnerPID);
+      return app.isNil() ? null : app;
+    }
+  } catch (e) {}
+  return null;
+}
 function handle(line) {
   var p = line.split(" ");
   if (p[0] === "info") {
     var m = $.NSEvent.mouseLocation, h = $.NSScreen.screens.objectAtIndex(0).frame.size.height;
+    // This process waits on its input, not on its run loop, and AppKit learns which app is in front
+    // through the run loop: unasked, it still names the app of the last command (the last paste).
+    var was = front();
+    spin(0.02);
     var a = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+    // Still the old answer: believe the owner of the topmost window, which the window server tells at once.
+    var top = topApp();
+    if (top && !a.isNil() && a.processIdentifier === was && top.processIdentifier !== was) a = top;
     // PasteBox itself (its panel already open) is never the app to go back to.
-    var pid = a.isNil() || a.bundleIdentifier.js === "dev.local.pastebox" ? 0 : a.processIdentifier;
-    return m.x + "," + (h - m.y) + "," + pid;
+    var bid = a.isNil() || a.bundleIdentifier.isNil() ? "" : a.bundleIdentifier.js;
+    var pid = a.isNil() || bid === "dev.local.pastebox" ? 0 : a.processIdentifier;
+    if (pid > 0) saved = { pid: pid, win: $.AXIsProcessTrusted() ? focusedWindow(pid) : null };
+    return m.x + "," + (h - m.y) + "," + pid + "," + (bid || "?");
   }
   if (p[0] === "return") {
     var pid = Number(p[1]), paste = p[2] === "1", t0 = Date.now();
+    var win = saved.pid === pid ? saved.win : null, raised = "";
     if (pid > 0) {
+      if (win) raise(win);
       var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
       if (!app.isNil()) app.activateWithOptions(2);
       for (var i = 0; i < 60 && front() !== pid; i++) spin(0.005);
+      // The app is in front: make sure its window in front is the one the user left, before ⌘V.
+      if (win) {
+        for (var j = 0; j < 40 && !sameWindow(focusedWindow(pid), win); j++) {
+          if (j % 10 === 0) raise(win);
+          spin(0.005);
+        }
+        raised = sameWindow(focusedWindow(pid), win) ? " window ok" : " window lost";
+      }
     }
-    var waited = Date.now() - t0;
+    var waited = Date.now() - t0 + " front " + front() + raised;
     if (!paste) return "returned " + waited;
     if (!$.AXIsProcessTrusted()) return "denied " + waited;
     var src = $.CGEventSourceCreate($.kCGEventSourceStateHIDSystemState);
@@ -177,7 +224,9 @@ export function warmUp(): void {
  * `"denied"` when Accessibility permission is missing.
  */
 export async function returnToApp(pid: number | null, paste: boolean): Promise<"pasted" | "returned" | "denied" | "failed"> {
-  const answer = (await ask(`return ${pid ?? 0} ${paste ? 1 : 0}`)).split(" ")[0];
+  const reply = await ask(`return ${pid ?? 0} ${paste ? 1 : 0}`);
+  console.info(`PasteBox: back to ${pid ?? "none"}: ${reply}`);
+  const answer = reply.split(" ")[0];
   if (answer === "pasted" || answer === "returned") return answer;
   if (answer === "denied") {
     console.warn("PasteBox: auto paste needs Accessibility permission");
@@ -200,7 +249,8 @@ export async function cursorPosition(): Promise<{ x: number; y: number } | null>
  * when the panel opens: the panel takes the focus, so choosing a clip hands it back to that app.
  */
 export async function cursorAndFrontApp(): Promise<{ cursor: { x: number; y: number } | null; frontApp: number | null }> {
-  const [xs, ys, pids] = (await ask("info")).split(",");
+  const [xs, ys, pids, bid] = (await ask("info")).split(",");
+  console.info(`PasteBox: in front: ${pids} ${bid}`);
   const x = Number(xs);
   const y = Number(ys);
   const pid = Number(pids);

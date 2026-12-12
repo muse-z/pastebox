@@ -16,7 +16,7 @@ const run = spawnSync("/usr/bin/osascript", ["-l", "JavaScript", join(dir, "help
   encoding: "utf8",
 });
 const lines = run.stdout.trim().split("\n");
-if (run.status !== 0 || !/^-?[\d.]+,-?[\d.]+,\d+$/.test(lines[0] ?? "")) {
+if (run.status !== 0 || !/^-?[\d.]+,-?[\d.]+,\d+,[^,]+$/.test(lines[0] ?? "")) {
   console.error("helper check failed:", run.stderr || run.stdout);
   process.exit(1);
 }
