@@ -17,6 +17,7 @@ Built with [nsh](https://nsh.dev); its interaction follows PasteNow. The interfa
 - [Updating and uninstalling](#updating-and-uninstalling)
 - [Troubleshooting](#troubleshooting)
 - [Development and releases](#development-and-releases)
+- [Changelog](#changelog)
 
 ## Install
 
@@ -243,3 +244,32 @@ nsh test                   # tests
 
 - The code signing certificate "PasteBox Local Signing", in the keychain `~/Library/Keychains/pastebox-signing.keychain-db`. It keeps every version's signature the same, so updates keep the Accessibility permission. Without it, `install.sh` falls back to an ad hoc signature and says so, and `release.sh` refuses to publish.
 - The update signing key `~/Library/Application Support/pastebox-signing/update.secret`, matching `updater.publicKey` in `nsh.json`. The app accepts only update manifests signed with it. Never commit or share it.
+
+## Changelog
+
+**1.1.3** (2026-12-12)
+
+- Fixed: after Enter, the clip was sometimes pasted into the app of the previous paste, or into another window, most often with several displays. It now goes to the app and window you were typing in when the panel opened.
+
+**1.1.2** (2026-12-10)
+
+- New: AI polishing. Select a clip and press `⌘R` to have an AI command line tool you are signed in to on this Mac rewrite it: more polite, shorter, more casual, or in English. Results are kept for a day.
+- New: a settings window (`⌘,`) with General, Recording and AI polishing.
+- The favorites tab and collections can be renamed and moved (`⌥←` `⌥→`).
+- Clips with a title show both the title and the content.
+- A new app icon.
+
+**1.1.1** (2026-12-09)
+
+- The panel opens with `⌘⇧V` again.
+- The README is now a user guide in English and Chinese.
+
+**1.1.0** (2026-12-09)
+
+- A card panel: compact list, rich list and grid views, with adjustable opacity.
+- Favorites and your own collections, ordered by hand.
+- Search, Space to preview, pasting several clips as one, undoing a delete.
+- Editing text, titles for clips, new text snippets.
+- Shows the app each clip came from; skips password managers, and any app you exclude.
+- Automatic cleanup, launch at login, plain text paste.
+- Updates itself from GitHub Releases.

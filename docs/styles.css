@@ -203,6 +203,15 @@ summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size:
 details[open] summary::after { transform: rotate(45deg); }
 details p { padding: 0 0 18px; color: var(--muted); }
 
+.changelog { margin-top: 28px; }
+.changelog > li { padding: 22px 0; border-top: 1px solid var(--line); }
+.changelog > li:last-child { border-bottom: 1px solid var(--line); }
+.changelog h3 { display: flex; align-items: baseline; gap: 12px; font-size: 17px; }
+.changelog time { font-size: 13px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.changelog ul { margin-top: 10px; display: grid; gap: 6px; }
+.changelog ul li { position: relative; padding-left: 16px; font-size: 15px; color: var(--muted); }
+.changelog ul li::before { content: ""; position: absolute; left: 2px; top: .7em; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+
 .install { display: grid; grid-template-columns: 320px 1fr; gap: 64px; align-items: start; }
 .get { position: sticky; top: 100px; }
 .get img { border-radius: 24px; }

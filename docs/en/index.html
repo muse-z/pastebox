@@ -25,6 +25,7 @@
       <a href="#keys">Shortcuts</a>
       <a href="#privacy">Privacy</a>
       <a href="#faq">FAQ</a>
+      <a href="#changelog">Changelog</a>
     </nav>
     <div class="lang" aria-label="Language"><a href="../" hreflang="zh-CN" lang="zh-CN">中文</a><a aria-current="page" href="./">EN</a><a href="../ja/" hreflang="ja" lang="ja">日本語</a><a href="../ko/" hreflang="ko" lang="ko">한국어</a></div>
     <a class="btn btn-small" href="#install">Download</a>
@@ -185,7 +186,7 @@
         <h2>Get PasteBox</h2>
         <p>Download it and follow the steps; it takes about a minute.</p>
         <a class="btn" id="download" href="https://github.com/muse-z/pastebox/releases/latest" data-version="Version {v}">Download PasteBox</a>
-        <p class="meta"><span id="version"></span>Needs a Mac with Apple silicon · <a href="https://github.com/muse-z/pastebox/releases">Release notes</a></p>
+        <p class="meta"><span id="version"></span>Needs a Mac with Apple silicon · <a href="#changelog">Changelog</a></p>
       </div>
       <ol class="install-steps">
         <li><h3>Unpack, drag to Applications</h3><p>Download <code>PasteBox-&lt;version&gt;-macos-aarch64.tar.gz</code>, double-click to unpack, and drag <code>PasteBox.app</code> into Applications.</p></li>
@@ -195,6 +196,50 @@
         <li><h3>Grant Accessibility</h3><p>Choose 授予辅助功能权限… (grant Accessibility) in the menu bar icon's menu and turn PasteBox on, so Return pastes for you.</p></li>
         <li><h3>Launch at login</h3><p>Check 开机时启动 (launch at login) in the same menu, so copies after a restart are recorded too.</p></li>
         <li><h3>Try it</h3><p>Copy some text, press <kbd>⌘⇧V</kbd> in any text field, press Return.</p></li>
+      </ol>
+    </div>
+  </section>
+  <!-- Changelog -->
+  <section class="section" id="changelog">
+    <div class="container narrow">
+      <h2>Changelog</h2>
+      <p class="sub">Every version's download is on <a href="https://github.com/muse-z/pastebox/releases">GitHub Releases</a>. Installed copies update themselves.</p>
+      <ol class="changelog" reversed>
+        <li>
+          <h3>1.1.3 <time datetime="2026-12-12">2026-12-12</time></h3>
+          <ul>
+            <li>Fixed: after Enter, the clip was sometimes pasted into the app of the previous paste, or into another window, most often with several displays. It now goes to the app and window you were typing in when the panel opened.</li>
+          </ul>
+        </li>
+        <li>
+          <h3>1.1.2 <time datetime="2026-12-10">2026-12-10</time></h3>
+          <ul>
+            <li>New: AI polishing. Select a clip and press <kbd>⌘R</kbd> to have an AI command line tool you are signed in to on this Mac rewrite it: more polite, shorter, more casual, or in English. Results are kept for a day.</li>
+            <li>New: a settings window (<kbd>⌘,</kbd>) with General, Recording and AI polishing.</li>
+            <li>The favorites tab and collections can be renamed and moved (<kbd>⌥←</kbd> <kbd>⌥→</kbd>).</li>
+            <li>Clips with a title show both the title and the content.</li>
+            <li>A new app icon.</li>
+          </ul>
+        </li>
+        <li>
+          <h3>1.1.1 <time datetime="2026-12-09">2026-12-09</time></h3>
+          <ul>
+            <li>The panel opens with <kbd>⌘⇧V</kbd> again.</li>
+            <li>The README is now a user guide in English and Chinese.</li>
+          </ul>
+        </li>
+        <li>
+          <h3>1.1.0 <time datetime="2026-12-09">2026-12-09</time></h3>
+          <ul>
+            <li>A card panel: compact list, rich list and grid views, with adjustable opacity.</li>
+            <li>Favorites and your own collections, ordered by hand.</li>
+            <li>Search, Space to preview, pasting several clips as one, undoing a delete.</li>
+            <li>Editing text, titles for clips, new text snippets.</li>
+            <li>Shows the app each clip came from; skips password managers, and any app you exclude.</li>
+            <li>Automatic cleanup, launch at login, plain text paste.</li>
+            <li>Updates itself from GitHub Releases.</li>
+          </ul>
+        </li>
       </ol>
     </div>
   </section>

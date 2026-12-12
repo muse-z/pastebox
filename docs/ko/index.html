@@ -25,6 +25,7 @@
       <a href="#keys">단축키</a>
       <a href="#privacy">개인정보</a>
       <a href="#faq">자주 묻는 질문</a>
+      <a href="#changelog">업데이트 내역</a>
     </nav>
     <div class="lang" aria-label="언어"><a href="../" hreflang="zh-CN" lang="zh-CN">中文</a><a href="../en/" hreflang="en" lang="en">EN</a><a href="../ja/" hreflang="ja" lang="ja">日本語</a><a aria-current="page" href="./">한국어</a></div>
     <a class="btn btn-small" href="#install">다운로드</a>
@@ -185,7 +186,7 @@
         <h2>PasteBox 받기</h2>
         <p>내려받은 뒤 오른쪽 단계를 따르면 1분 정도면 쓸 수 있습니다.</p>
         <a class="btn" id="download" href="https://github.com/muse-z/pastebox/releases/latest" data-version="버전 {v}">PasteBox 다운로드</a>
-        <p class="meta"><span id="version"></span>Apple 실리콘 Mac 필요 · <a href="https://github.com/muse-z/pastebox/releases">릴리스 노트</a></p>
+        <p class="meta"><span id="version"></span>Apple 실리콘 Mac 필요 · <a href="#changelog">업데이트 내역</a></p>
       </div>
       <ol class="install-steps">
         <li><h3>압축 풀고 응용 프로그램으로</h3><p><code>PasteBox-&lt;버전&gt;-macos-aarch64.tar.gz</code>를 내려받아 더블 클릭으로 압축을 풀고, <code>PasteBox.app</code>을 응용 프로그램 폴더로 드래그합니다.</p></li>
@@ -195,6 +196,50 @@
         <li><h3>손쉬운 사용 권한 주기</h3><p>메뉴 막대 아이콘의 메뉴에서 授予辅助功能权限…(손쉬운 사용 권한 주기)를 고르고 PasteBox를 켭니다. 그래야 Return으로 붙여 넣습니다.</p></li>
         <li><h3>로그인 시 실행</h3><p>같은 메뉴에서 开机时启动(로그인 시 실행)을 체크하면 재시동 후 복사한 내용도 기록됩니다.</p></li>
         <li><h3>써 보기</h3><p>텍스트를 복사하고 입력란에서 <kbd>⌘⇧V</kbd>를 누른 뒤 Return.</p></li>
+      </ol>
+    </div>
+  </section>
+  <!-- Changelog -->
+  <section class="section" id="changelog">
+    <div class="container narrow">
+      <h2>업데이트 내역</h2>
+      <p class="sub">각 버전은 <a href="https://github.com/muse-z/pastebox/releases">GitHub Releases</a>에서 받을 수 있습니다. 설치된 PasteBox는 자동으로 업데이트됩니다.</p>
+      <ol class="changelog" reversed>
+        <li>
+          <h3>1.1.3 <time datetime="2026-12-12">2026-12-12</time></h3>
+          <ul>
+            <li>수정: Enter를 누른 뒤 내용이 이전에 붙여넣었던 앱이나 다른 윈도우에 붙여넣어지던 문제(여러 디스플레이에서 자주 발생). 이제 패널을 열기 전에 입력하던 앱과 윈도우에 붙여넣습니다.</li>
+          </ul>
+        </li>
+        <li>
+          <h3>1.1.2 <time datetime="2026-12-10">2026-12-10</time></h3>
+          <ul>
+            <li>새 기능: AI 다듬기. 항목을 선택하고 <kbd>⌘R</kbd>을 누르면 이 Mac에 로그인된 AI 명령줄 도구가 더 정중하게, 더 간결하게, 더 편한 말투로, 또는 영어로 고쳐 씁니다. 결과는 하루 동안 캐시됩니다.</li>
+            <li>새 기능: 설정 윈도우(<kbd>⌘,</kbd>). 일반, 기록, AI 다듬기.</li>
+            <li>즐겨찾기와 컬렉션 탭의 이름을 바꾸고 옮길 수 있습니다(<kbd>⌥←</kbd> <kbd>⌥→</kbd>).</li>
+            <li>제목이 있는 항목은 제목과 내용을 함께 표시합니다.</li>
+            <li>새 앱 아이콘.</li>
+          </ul>
+        </li>
+        <li>
+          <h3>1.1.1 <time datetime="2026-12-09">2026-12-09</time></h3>
+          <ul>
+            <li>패널을 여는 단축키를 <kbd>⌘⇧V</kbd>로 되돌렸습니다.</li>
+            <li>README를 영어와 중국어 사용 설명서로 다시 썼습니다.</li>
+          </ul>
+        </li>
+        <li>
+          <h3>1.1.0 <time datetime="2026-12-09">2026-12-09</time></h3>
+          <ul>
+            <li>카드형 패널: 간단한 목록, 자세한 목록, 격자 보기. 불투명도를 조절할 수 있습니다.</li>
+            <li>즐겨찾기와 직접 만든 컬렉션. 컬렉션 안에서는 직접 순서를 정합니다.</li>
+            <li>검색, 스페이스로 미리보기, 여러 항목을 하나로 붙여넣기, 삭제 취소.</li>
+            <li>텍스트 편집, 항목 제목, 새 텍스트 조각.</li>
+            <li>복사한 앱을 기록합니다. 암호 관리자의 내용은 기록하지 않으며 앱별로 제외할 수 있습니다.</li>
+            <li>기록 자동 정리, 로그인 시 실행, 일반 텍스트로 붙여넣기.</li>
+            <li>GitHub Releases에서 자동 업데이트.</li>
+          </ul>
+        </li>
       </ol>
     </div>
   </section>
