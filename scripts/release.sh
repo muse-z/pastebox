@@ -66,6 +66,8 @@ gh release create "v$VERSION" -R "$REPO" --title "PasteBox $VERSION" --notes-fil
 
 # This Mac gets it at once (PASTEBOX_SKIP_INSTALL=1 leaves it to the app's own update check).
 [ -n "$PASTEBOX_SKIP_INSTALL" ] && { echo "released $VERSION"; exit 0; }
+# The crash watcher first, or it would open the app again while it is being replaced.
+pkill -f pastebox-watch || true
 pkill -f "PasteBox.app/Contents/MacOS" || true
 rm -rf /Applications/PasteBox.app
 cp -R .nsh/out/PasteBox.app /Applications/

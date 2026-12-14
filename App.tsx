@@ -28,6 +28,7 @@ import {
 } from "./ai";
 import { SettingsView, atLogin, openSettings, settingsOpen, toggleLaunchAtLogin } from "./Settings";
 import { placeAtCursor } from "./place";
+import { restartOnCrash, stopRestartOnCrash } from "./restart";
 import { checkNow, pendingUpdate, restartToUpdate, startUpdateChecks } from "./updates";
 import {
   type Clip,
@@ -1468,6 +1469,9 @@ function App() {
   setTimeout(() => void findTools(allCommands()), 5_000);
   startUpdateChecks();
   Application.launchAtLogin().then((on) => atLogin.set(on)).catch(() => {});
+  // A crash of the engine would otherwise stop the recording until someone notices.
+  restartOnCrash();
+  Application.on("quit", stopRestartOnCrash);
 
   // However the panel closes (a choice, Escape, a click elsewhere), note what was selected and when.
   let wasShown = false;

@@ -1,4 +1,5 @@
 import { signal } from "nsh";
+import { restartOnCrash, stopRestartOnCrash } from "./restart";
 import { checkForUpdate, downloadUpdate, installAndRestart, installOnQuit, promptForUpdate } from "nsh/updater";
 
 /** How often the app looks for a new release on GitHub while it runs. */
@@ -41,5 +42,10 @@ export function checkNow(): void {
 
 /** The tray's "重启以更新到 x": installs the downloaded version now. */
 export function restartToUpdate(): void {
-  void installAndRestart().catch((e) => console.warn("PasteBox: could not install the update", e));
+  // The new version must not be opened while it is being put in place.
+  stopRestartOnCrash();
+  void installAndRestart().catch((e) => {
+    console.warn("PasteBox: could not install the update", e);
+    restartOnCrash();
+  });
 }

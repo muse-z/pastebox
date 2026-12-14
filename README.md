@@ -247,6 +247,10 @@ nsh test                   # tests
 
 ## Changelog
 
+**1.1.4** (2026-12-14)
+
+- New: if PasteBox ends unexpectedly, it opens again by itself within a few seconds, so your clipboard keeps being recorded. Quitting it yourself works as before.
+
 **1.1.3** (2026-12-12)
 
 - Fixed: after Enter, the clip was sometimes pasted into the app of the previous paste, or into another window, most often with several displays. It now goes to the app and window you were typing in when the panel opened.

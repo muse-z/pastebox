@@ -15,6 +15,8 @@ if [ -f "$KEYCHAIN" ]; then
 else
   echo "warning: $KEYCHAIN not found; the app stays ad hoc signed and will need the Accessibility permission again" >&2
 fi
+# The crash watcher first, or it would open the app again while it is being replaced.
+pkill -f pastebox-watch || true
 pkill -f "PasteBox.app/Contents/MacOS" || true
 rm -rf /Applications/PasteBox.app
 cp -R .nsh/out/PasteBox.app /Applications/
