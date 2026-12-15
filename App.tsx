@@ -172,7 +172,7 @@ function tabMenu(t: { key: string; label: string }) {
           {
             label: `删除收藏夹「${t.label}」`,
             onSelect: () => {
-              if (filter() === t.key) filter.set("all");
+              if (filter() === t.key) showTab("all");
               removeFolder(t.key);
             },
           },
@@ -180,11 +180,23 @@ function tabMenu(t: { key: string; label: string }) {
   ];
 }
 
+/** Counts the tabs the user went to, so the list scrolls to the top each time. */
+const tabShown = signal(0);
+
+/** Goes to a tab as the user asks for it: its top, with its first clip selected. */
+function showTab(key: string): void {
+  if (key === filter()) return;
+  filter.set(key);
+  select(0);
+  scrollY.set(0);
+  tabShown.set(tabShown() + 1);
+}
+
 /** Shows the tab `delta` places from the current one (the left and right arrows). */
 function moveTab(delta: number): void {
   const list = tabs();
   const i = Math.max(0, list.findIndex((t) => t.key === filter()));
-  filter.set(list[(i + delta + list.length) % list.length].key);
+  showTab(list[(i + delta + list.length) % list.length].key);
 }
 
 /** Makes the collection whose name was typed, and shows it. */
@@ -194,7 +206,7 @@ function commitFolder(): void {
   if (renaming) renameFolder(renaming.id, newName);
   else {
     const id = addFolder(newName);
-    if (id) filter.set(id);
+    if (id) showTab(id);
   }
   renaming = undefined;
   newName = "";
@@ -996,6 +1008,12 @@ function Panel() {
     });
   });
 
+  // A tab the user goes to shows from its top.
+  effect(() => {
+    if (tabShown() === 0) return;
+    setTimeout(() => list?.scrollToIndex({ index: 0, animated: false, viewPosition: 0 }), 0);
+  });
+
   // Each time the panel opens, bring the selected clip into view.
   effect(() => {
     if (!shown()) return;
@@ -1082,8 +1100,8 @@ function Panel() {
     space: () => peek.set(!peek()),
     "mod+up": () => jump(0),
     "mod+down": () => jump(visible().length - 1),
-    "mod+left": () => filter.set(tabs()[0].key),
-    "mod+right": () => filter.set(tabs()[tabs().length - 1].key),
+    "mod+left": () => showTab(tabs()[0].key),
+    "mod+right": () => showTab(tabs()[tabs().length - 1].key),
     "alt+left": () => moveTabPlace(-1),
     "alt+right": () => moveTabPlace(1),
     "mod+z": () => {
@@ -1199,7 +1217,7 @@ function Panel() {
           <Scroll horizontal class="flex-1" contentClass="flex-row items-center gap-0.5">
             {tabs().map((t) => (
               <View
-                onPress={() => filter.set(t.key)}
+                onPress={() => showTab(t.key)}
                 onContextMenu={(e) => {
                   if (t.key !== "all") void Menu.popup(tabMenu(t), e.pagePosition);
                 }}

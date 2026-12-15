@@ -260,3 +260,69 @@ test("rewrites are kept for a day, per text, style, tool, model and prompt", () 
   saveSettings({ aiPrompts: {} });
   expect(cachedPolish("缓存测试", 0)?.text).toBe("改好的");
 });
+
+const SEEDED_FOLDERS = JSON.stringify([{ id: "pinned", name: "收藏" }, { id: "work", name: "work" }]);
+/** 120 clips, newest first; the last two are in the collection "work", as kept clips end up. */
+function seededHistory(): string {
+  const now = Date.now();
+  return JSON.stringify(
+    Array.from({ length: 120 }, (_, i) => ({
+      id: `c${i}`, kind: "text", text: `clip number ${i}`, createdAt: now - i * 1000, usedAt: now - i * 1000, pinned: false,
+      ...(i >= 118 ? { folder: "work", order: i } : {}),
+    })),
+  );
+}
+
+test("going to a tab shows it from the top", async () => {
+  const app = await open("./App.tsx", {
+    storage: { "pastebox.history.v1": seededHistory(), "pastebox.folders.v1": SEEDED_FOLDERS },
+  });
+  await app.reopen();
+  await app.waitFor("text:clip number 0");
+  await app.keyboard.press("mod+down");
+  await app.waitFor("text:clip number 117");
+  await app.press("text:work");
+  await app.waitFor("text:clip number 119");
+  await app.press("text:全部");
+  await app.waitFor("text:clip number 0");
+});
+
+test("a clip chosen from a collection is first in 全部 afterwards", async () => {
+  const app = await open("./App.tsx", {
+    storage: { "pastebox.history.v1": seededHistory(), "pastebox.folders.v1": SEEDED_FOLDERS },
+  });
+  await app.reopen();
+  await app.press("text:work");
+  await app.waitFor("text:clip number 119");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  if ((await app.clipboard()) !== "clip number 119") throw new Error("the chosen clip is not on the clipboard");
+  await app.reopen();
+  await app.press("text:全部");
+  // The top of the list: the chosen clip, then what was first before.
+  await app.waitFor("text:clip number 119");
+  await app.waitFor("text:clip number 0");
+});
+
+test("with 粘贴后移到最前 off, a chosen clip stays where it was", async () => {
+  const app = await open("./App.tsx", {
+    storage: {
+      "pastebox.history.v1": seededHistory(),
+      "pastebox.folders.v1": SEEDED_FOLDERS,
+      "pastebox.settings.v1": JSON.stringify({ moveUsedToTop: false }),
+    },
+  });
+  await app.reopen();
+  await app.press("text:work");
+  await app.waitFor("text:clip number 119");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  if ((await app.clipboard()) !== "clip number 119") throw new Error("the chosen clip is not on the clipboard");
+  await app.reopen();
+  await app.press("text:全部");
+  await app.waitFor("text:clip number 0");
+  // Still last, after the clips it was copied before.
+  await app.keyboard.press("mod+down");
+  await app.waitFor("text:clip number 117");
+  await app.waitFor("text:clip number 119");
+});

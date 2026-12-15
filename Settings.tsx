@@ -163,6 +163,13 @@ function General() {
           <Item title="默认以纯文本粘贴" detail="去掉格式；⌥↩ 用另一种方式粘贴">
             <Toggle label="默认以纯文本粘贴" checked={settings().pastePlain} onChange={(on) => saveSettings({ pastePlain: on })} />
           </Item>,
+          <Item title="粘贴后移到最前" detail="用过的内容回到「全部」的第一位；收藏夹里的顺序不变">
+            <Toggle
+              label="粘贴后移到最前"
+              checked={settings().moveUsedToTop}
+              onChange={(on) => saveSettings({ moveUsedToTop: on })}
+            />
+          </Item>,
           <Item title="开机时启动">
             <Toggle label="开机时启动" checked={atLogin()} onChange={toggleLaunchAtLogin} />
           </Item>,

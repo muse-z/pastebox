@@ -160,7 +160,7 @@ Press `⌘,`, or click the gear at the panel's bottom right → 设置…, to op
 
 | Section | What is in it |
 | --- | --- |
-| 通用 General | Paste after choosing, paste as plain text by default, launch at login, the Accessibility permission; what the panel shows when it opens, the view, the opacity; the shortcut hints |
+| 通用 General | Paste after choosing, paste as plain text by default, move a pasted clip to the top, launch at login, the Accessibility permission; what the panel shows when it opens, the view, the opacity; the shortcut hints |
 | 记录 Recording | Pause recording; automatic cleanup (never, or items unused for 1 day, 1 week, 1 month or 3 months); excluded apps, each of which can be recorded again |
 | AI 润色 AI polishing | Which AI tool, its model and command line; each style's prompt; try it |
 
@@ -246,6 +246,13 @@ nsh test                   # tests
 - The update signing key `~/Library/Application Support/pastebox-signing/update.secret`, matching `updater.publicKey` in `nsh.json`. The app accepts only update manifests signed with it. Never commit or share it.
 
 ## Changelog
+
+**1.1.5** (2026-12-15)
+
+- Fixed: with an app full screen on another display, Enter sometimes pasted into that app instead of the one you were typing in.
+- Fixed: opening the panel and pressing Enter twice in a row sometimes did not paste the second time.
+- New setting "Move a pasted clip to the top" (on by default): a clip you use becomes the first in All again; the order inside a collection does not change.
+- Going to a tab now shows it from the top.
 
 **1.1.4** (2026-12-14)
 

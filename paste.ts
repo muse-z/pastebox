@@ -36,7 +36,24 @@ var inH = $.NSFileHandle.fileHandleWithStandardInput;
 var outH = $.NSFileHandle.fileHandleWithStandardOutput;
 function reply(s) { outH.writeData($(s + "\\n").dataUsingEncoding($.NSUTF8StringEncoding)); }
 function spin(sec) { $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(sec)); }
+// Whether the app is in front now, asked of the app itself: front() is only as fresh as this process's
+// run loop, and still names the app the panel was opened over while PasteBox has the keyboard.
+function isFront(pid) {
+  if (!$.AXIsProcessTrusted()) return front() === pid;
+  try { var v = ax($.AXUIElementCreateApplication(pid), "AXFrontmost"); return !!v && !!v.boolValue; } catch (e) { return front() === pid; }
+}
 function front() { var a = $.NSWorkspace.sharedWorkspace.frontmostApplication; return a.isNil() ? 0 : a.processIdentifier; }
+// The apps that own ordinary windows on screen, from the topmost window down, each once.
+function windowOwners() {
+  var out = [];
+  try {
+    var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0)));
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].kCGWindowLayer === 0 && out.indexOf(list[i].kCGWindowOwnerPID) < 0) out.push(list[i].kCGWindowOwnerPID);
+    }
+  } catch (e) {}
+  return out;
+}
 function topApp() {
   try {
     var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0)));
@@ -54,17 +71,33 @@ function handle(line) {
     var m = $.NSEvent.mouseLocation, h = $.NSScreen.screens.objectAtIndex(0).frame.size.height;
     // This process waits on its input, not on its run loop, and AppKit learns which app is in front
     // through the run loop: unasked, it still names the app of the last command (the last paste).
-    var was = front();
+    var was = front(), t0 = Date.now(), how = "workspace";
     spin(0.02);
     var a = $.NSWorkspace.sharedWorkspace.frontmostApplication;
-    // Still the old answer: believe the owner of the topmost window, which the window server tells at once.
-    var top = topApp();
-    if (top && !a.isNil() && a.processIdentifier === was && top.processIdentifier !== was) a = top;
+    // Even then it may be the old answer, so each app is asked whether it is in front: first the one
+    // AppKit names, then the owners of the windows from the top down. (The topmost window alone does
+    // not tell: with an app full screen on another display, its windows stay above the active app's.)
+    var asked = [], found = null;
+    if ($.AXIsProcessTrusted()) {
+      var pids = a.isNil() ? [] : [a.processIdentifier];
+      windowOwners().forEach(function (o) { if (pids.indexOf(o) < 0) pids.push(o); });
+      for (var k = 0; k < pids.length && k < 8 && !found; k++) {
+        asked.push(pids[k]);
+        if (isFront(pids[k])) found = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pids[k]);
+      }
+    }
+    if (found && !found.isNil()) { a = found; how = "asked " + asked.length; }
+    else {
+      // Nobody answered: believe the owner of the topmost window over an answer that did not change.
+      var top = topApp();
+      if (top && !a.isNil() && a.processIdentifier === was && top.processIdentifier !== was) { a = top; how = "top window"; }
+    }
+    how += " " + (Date.now() - t0) + "ms";
     // PasteBox itself (its panel already open) is never the app to go back to.
     var bid = a.isNil() || a.bundleIdentifier.isNil() ? "" : a.bundleIdentifier.js;
     var pid = a.isNil() || bid === "dev.local.pastebox" ? 0 : a.processIdentifier;
     if (pid > 0) saved = { pid: pid, win: $.AXIsProcessTrusted() ? focusedWindow(pid) : null };
-    return m.x + "," + (h - m.y) + "," + pid + "," + (bid || "?");
+    return m.x + "," + (h - m.y) + "," + pid + "," + (bid || "?") + "," + how;
   }
   if (p[0] === "return") {
     var pid = Number(p[1]), paste = p[2] === "1", t0 = Date.now();
@@ -73,7 +106,8 @@ function handle(line) {
       if (win) raise(win);
       var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
       if (!app.isNil()) app.activateWithOptions(2);
-      for (var i = 0; i < 60 && front() !== pid; i++) spin(0.005);
+      for (var i = 0; i < 60 && !isFront(pid); i++) spin(0.005);
+      spin(0.005);
       // The app is in front: make sure its window in front is the one the user left, before ⌘V.
       if (win) {
         for (var j = 0; j < 40 && !sameWindow(focusedWindow(pid), win); j++) {
@@ -249,8 +283,8 @@ export async function cursorPosition(): Promise<{ x: number; y: number } | null>
  * when the panel opens: the panel takes the focus, so choosing a clip hands it back to that app.
  */
 export async function cursorAndFrontApp(): Promise<{ cursor: { x: number; y: number } | null; frontApp: number | null }> {
-  const [xs, ys, pids, bid] = (await ask("info")).split(",");
-  console.info(`PasteBox: in front: ${pids} ${bid}`);
+  const [xs, ys, pids, bid, how] = (await ask("info")).split(",");
+  console.info(`PasteBox: in front: ${pids} ${bid} (${how})`);
   const x = Number(xs);
   const y = Number(ys);
   const pid = Number(pids);

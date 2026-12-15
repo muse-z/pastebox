@@ -52,6 +52,8 @@ export interface Settings {
   hintUses: Record<string, number>;
   /** Paste as plain text by default (⌥↩ does the other). */
   pastePlain: boolean;
+  /** A clip chosen from the history becomes the first of 全部 again; off, it stays where it was copied. */
+  moveUsedToTop: boolean;
   /** Apps whose copies are not recorded, added by the user. */
   ignoredApps: { id: string; name: string }[];
   /** Clips older than this many days (by last use) go away by themselves; 0 keeps them. Favorites and collections stay. */
@@ -79,6 +81,7 @@ export const settings = signal<Settings>({
   showHints: true,
   hintUses: {},
   pastePlain: false,
+  moveUsedToTop: true,
   ignoredApps: [],
   retentionDays: 0,
   openState: "resetOnNew",
@@ -198,10 +201,13 @@ function dropImage(clip: Clip | undefined): void {
   if (clip?.kind === "image") deleteImage(clip.text).catch(() => {});
 }
 
-/** Marks a clip as just used without moving it. */
+/** Marks a clip as just used; it moves to the top as a new copy would, unless the user turned that off. */
 function touch(id: string): void {
-  const now = Date.now();
-  history.set(history().map((c) => (c.id === id ? { ...c, usedAt: now } : c)));
+  const list = history();
+  const clip = list.find((c) => c.id === id);
+  if (!clip) return;
+  const used = { ...clip, usedAt: Date.now() };
+  history.set(settings().moveUsedToTop ? [used, ...list.filter((c) => c !== clip)] : list.map((c) => (c === clip ? used : c)));
   save();
 }
 
@@ -413,7 +419,8 @@ export async function copyToClipboard(clip: Clip, plain = false): Promise<void> 
     lastSeen = plain ? plainText(clip.text) : clip.text;
     await Clipboard.writeText(lastSeen);
   }
-  // Choosing from the history keeps the clip where it is: only its last-used time changes.
+  // A clip chosen from the history is the most recent one again: first in 全部 unless the user turned that off
+  // (a collection keeps its own order).
   touch(clip.id);
 }
 
