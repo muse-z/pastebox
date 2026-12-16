@@ -247,6 +247,10 @@ nsh test                   # tests
 
 ## Changelog
 
+**1.1.6** (2026-12-16)
+
+- Fixed: PasteBox sometimes ended unexpectedly after sitting idle for a while. The cause was in nsh, the framework underneath, and is fixed in nsh 0.10.0.
+
 **1.1.5** (2026-12-15)
 
 - Fixed: with an app full screen on another display, Enter sometimes pasted into that app instead of the one you were typing in.
